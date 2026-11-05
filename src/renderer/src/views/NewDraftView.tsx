@@ -39,8 +39,8 @@ export function NewDraftView(): ReactNode {
   const library = useLibrary()
   const navigate = useStore((s) => s.navigate)
   const createDraft = useStore((s) => s.createDraft)
-  const [template, setTemplate] = useState<TemplateId>('thesis')
-  const [title, setTitle] = useState('Untitled draft')
+  const [template, setTemplate] = useState<TemplateId>(library.drafts.length === 0 ? 'tutorial' : 'blank')
+  const [title, setTitle] = useState(library.drafts.length === 0 ? 'My first paper' : 'Untitled draft')
   const [projectId, setProjectId] = useState<ProjectId | null>(library.projects[0]?.id ?? null)
 
   const create = (): void => {
@@ -90,7 +90,10 @@ export function NewDraftView(): ReactNode {
               >
                 <TemplatePreview id={id} />
                 <div className="border-t border-line bg-surface px-3 py-2.5">
-                  <div className="text-[13px] font-medium">{TEMPLATES[id].name}</div>
+                  <div className="flex items-center gap-1.5 text-[13px] font-medium">
+                    {TEMPLATES[id].name}
+                    {id === 'tutorial' && <span className="rounded bg-accent-soft px-1.5 py-px text-[10px] font-semibold text-accent">Start here</span>}
+                  </div>
                   <div className="text-[11px] text-fg-subtle">{TEMPLATES[id].description}</div>
                 </div>
                 {template === id && <CheckCircle2 size={16} className="absolute top-2 right-2 fill-accent text-white" />}

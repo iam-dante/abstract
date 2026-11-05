@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { makeCiteKey, moveBefore, newDraftFileId, newDraftId, newHighlightId, newPaperId, newProjectId, type PaperQuery } from '@shared/library'
 import type {
   Draft,
+  DraftAsset,
   DraftId,
   Highlight,
   HighlightColor,
@@ -88,7 +89,13 @@ type Actions = {
   updateSettings: (patch: Partial<Settings>) => void
   createDraft: (input: { title: string; template: TemplateId; projectId: ProjectId | null }) => DraftId
   updateDraftFile: (draftId: DraftId, fileId: Draft['files'][number]['id'], content: string) => void
-  addDraftFile: (draftId: DraftId, path: string) => void
+  addDraftFile: (draftId: DraftId, path: string, content?: string) => Draft['files'][number]['id']
+  renameDraftFile: (draftId: DraftId, fileId: Draft['files'][number]['id'], path: string) => void
+  deleteDraftFile: (draftId: DraftId, fileId: Draft['files'][number]['id']) => void
+  addDraftAssets: (draftId: DraftId, assets: DraftAsset[]) => void
+  removeDraftAsset: (draftId: DraftId, path: string) => void
+  renameDraft: (draftId: DraftId, title: string) => void
+  deleteDraft: (draftId: DraftId) => void
 }
 
 export type Store = State & Actions
@@ -359,7 +366,7 @@ export const useStore = create<Store>()((set, get) => {
       const files = TEMPLATES[template].files(title).map((f) => ({ ...f, id: newDraftFileId() }))
       const [first, ...rest] = files
       if (first === undefined) throw new Error(`template "${template}" has no files`)
-      mutate((lib) => ({ ...lib, drafts: [{ id, title, template, projectId, files: [first, ...rest], updatedAt: Date.now() }, ...lib.drafts] }))
+      mutate((lib) => ({ ...lib, drafts: [{ id, title, template, projectId, files: [first, ...rest], assets: [], updatedAt: Date.now() }, ...lib.drafts] }))
       return id
     },
 
@@ -372,11 +379,48 @@ export const useStore = create<Store>()((set, get) => {
       }))
     },
 
-    addDraftFile(draftId, path) {
+    addDraftFile(draftId, path, content = '') {
+      const id = newDraftFileId()
       mutate((lib) => ({
         ...lib,
-        drafts: lib.drafts.map((d) => (d.id === draftId ? { ...d, files: [...d.files, { id: newDraftFileId(), path, content: '' }] } : d))
+        drafts: lib.drafts.map((d) => (d.id === draftId ? { ...d, updatedAt: Date.now(), files: [...d.files, { id, path, content }] } : d))
       }))
+      return id
+    },
+
+    renameDraftFile(draftId, fileId, path) {
+      mutate((lib) => ({
+        ...lib,
+        drafts: lib.drafts.map((d) => (d.id === draftId ? { ...d, updatedAt: Date.now(), files: d.files.map((f) => (f.id === fileId ? { ...f, path } : f)) } : d))
+      }))
+    },
+
+    deleteDraftFile(draftId, fileId) {
+      mutate((lib) => ({
+        ...lib,
+        drafts: lib.drafts.map((d) => (d.id === draftId && d.files.length > 1 ? { ...d, updatedAt: Date.now(), files: d.files.filter((f) => f.id !== fileId) } : d))
+      }))
+    },
+
+    addDraftAssets(draftId, assets) {
+      mutate((lib) => ({
+        ...lib,
+        drafts: lib.drafts.map((d) => (d.id === draftId ? { ...d, assets: [...d.assets.filter((a) => !assets.some((n) => n.path === a.path)), ...assets] } : d))
+      }))
+    },
+
+    removeDraftAsset(draftId, path) {
+      void window.pyra.draftDeleteAsset(draftId, path).catch(() => undefined)
+      mutate((lib) => ({ ...lib, drafts: lib.drafts.map((d) => (d.id === draftId ? { ...d, assets: d.assets.filter((a) => a.path !== path) } : d)) }))
+    },
+
+    renameDraft(draftId, title) {
+      mutate((lib) => ({ ...lib, drafts: lib.drafts.map((d) => (d.id === draftId ? { ...d, title, updatedAt: Date.now() } : d)) }))
+    },
+
+    deleteDraft(draftId) {
+      mutate((lib) => ({ ...lib, drafts: lib.drafts.filter((d) => d.id !== draftId) }))
+      if (get().route.kind === 'draft') get().navigate({ kind: 'newDraft' })
     }
   }
 })

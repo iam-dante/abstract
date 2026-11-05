@@ -230,6 +230,7 @@ export async function createSeedLibrary(papersDir: string): Promise<Library> {
       { id: newDraftFileId(), path: 'sections/introduction.tex', content: DRAFT_INTRO },
       { id: newDraftFileId(), path: 'sections/background.tex', content: DRAFT_BACKGROUND }
     ],
+    assets: [],
     updatedAt: now
   }
 

@@ -1,4 +1,5 @@
-import type { Draft, ImportedPdf, Library } from './schema'
+import type { CompileResult, EngineInfo } from './compile'
+import type { Draft, DraftAsset, ImportedPdf, Library } from './schema'
 
 export const Channel = {
   loadLibrary: 'library:load',
@@ -8,6 +9,13 @@ export const Channel = {
   readPdf: 'papers:read',
   deletePdf: 'papers:delete',
   exportDraft: 'drafts:export',
+  latexEngine: 'latex:engine',
+  latexCompile: 'latex:compile',
+  draftImportImages: 'drafts:importImages',
+  draftSaveImage: 'drafts:saveImage',
+  draftDeleteAsset: 'drafts:deleteAsset',
+  savePdf: 'drafts:savePdf',
+  printPreview: 'drafts:printPreview',
   driveStatus: 'drive:status',
   driveImportClient: 'drive:importClient',
   driveConnect: 'drive:connect',
@@ -26,6 +34,13 @@ export type PyraApi = {
   readPdf: (pdfFile: string) => Promise<Uint8Array>
   deletePdf: (pdfFile: string) => Promise<void>
   exportDraft: (draft: Draft, bib: string) => Promise<string | null>
+  latexEngine: (redetect?: boolean) => Promise<EngineInfo>
+  latexCompile: (draft: Draft, bib: string) => Promise<CompileResult>
+  draftImportImages: (draftId: string, paths?: string[]) => Promise<DraftAsset[]>
+  draftSaveImage: (draftId: string, bytes: Uint8Array, ext: string, name?: string) => Promise<DraftAsset>
+  draftDeleteAsset: (draftId: string, path: string) => Promise<void>
+  savePdf: (bytes: Uint8Array, suggestedName: string) => Promise<string | null>
+  printPreview: (suggestedName: string) => Promise<string | null>
   driveStatus: () => Promise<DriveStatus>
   driveImportClient: () => Promise<DriveStatus | null>
   driveConnect: () => Promise<DriveStatus>

@@ -18,7 +18,11 @@ The app implements the "Marginalia — Paper Reader" Figma design. See [docs/DES
 - **Take notes.** Each paper has reading notes with headings and lists. Each highlight can have its own comment.
 - **Link ideas.** Choose **Link to paper** on a selection to connect it to another paper. Linked papers show a peek card and appear in that paper's backlinks. The knowledge graph draws every link.
 - **Cite while you write.** In a draft, type `@` and part of an author, title word or year, for example `@beltagy` or `@flash`. Use the arrow keys and press Enter to insert `\cite{key}`. Inside `\cite{` the same search works for each key. In the reader, **Cite in draft** adds the selected passage to a draft as a quote with its citation. Line breaks and hyphenation from the PDF are cleaned up first.
-- **Write in LaTeX.** Drafts use a CodeMirror editor with a live KaTeX preview. Press `⌘E` to open the equation builder. **Export .tex** writes the project folder and a generated `references.bib`.
+- **Write in LaTeX with two previews.** **Live preview** updates as you type and shows headings, math, figures with your images, tables, lists, footnotes, cross-references and references. **PDF** is the exact output, compiled with a real TeX engine (Tectonic) a few seconds after you stop typing or when you press `⌘S`.
+- **Add images.** Click **Image** in the toolbar, drag pictures onto the editor, or paste a screenshot. Pyra copies the file into the draft's `figures/` folder and writes the `figure` code with a caption and label.
+- **Get help as you type.** Type `\` for command suggestions and `\begin{` for environments that close themselves. `\ref{` suggests your labels and `\includegraphics{` suggests your images. The **Problems** tab lists mistakes in plain English, such as an unmatched brace, a missing label or an unknown command, and clicking one jumps to the line.
+- **Start easily.** New users get a **Getting started** template that teaches the basics inside a real document. The **Guide** tab has a clickable cheat sheet and a citation picker. The toolbar inserts headings, lists, links, footnotes, tables (with a size picker) and equations (with the equation builder).
+- **Export.** Save the compiled PDF, a PDF of the live preview (no TeX needed), or the whole LaTeX project folder with images and a generated `references.bib`.
 - **Customize.** Settings cover light, dark and system themes, eight accent colors, reading font, page tint, and highlight color labels.
 
 | Reader with selection toolbar | LaTeX editor with live preview |
@@ -28,6 +32,13 @@ The app implements the "Marginalia — Paper Reader" Figma design. See [docs/DES
 | ![Dark paper](docs/screens/17-paper-dark.png) | ![Cite](docs/screens/19-at-cite.png) |
 
 ## Run it
+
+For the exact PDF in the writing view, install Tectonic once:
+
+```bash
+brew install tectonic
+```
+
 
 You need Node.js 20.19 or later, or 22.12 or later. The project was built with Node 24.2 and npm 11.
 
@@ -55,8 +66,8 @@ If Electron reports a missing binary, run `node -e "require('electron')"` once. 
 | `npm run build` | Builds main, preload and renderer into `out/`. |
 | `npm start` | Runs the built app from `out/`. |
 | `npm run typecheck` | Type-checks the Node side and the browser side separately. |
-| `npm test` | Runs the Vitest unit tests (30 tests). |
-| `npm run test:e2e` | Builds the app and drives it with Playwright (12 end-to-end tests). |
+| `npm test` | Runs the Vitest unit tests (41 tests). |
+| `npm run test:e2e` | Builds the app and drives it with Playwright (19 end-to-end tests). The writing tests compile real PDFs, so they need Tectonic. |
 | `npm run package` | Builds an unpacked app in `dist/` with electron-builder. |
 | `npm run dist` | Builds installers (DMG on macOS, NSIS on Windows, AppImage on Linux). |
 
@@ -85,6 +96,9 @@ To reset to the sample library, quit the app and delete the `library` folder.
 | `⌘\` | Show or hide the notes panel |
 | `1` to `5` | Highlight the current selection in a color |
 | `@` then Enter | Cite a paper by name in a draft |
+| `⌘S` or `⌘Enter` | Compile the draft to PDF |
+| `⌘B`, `⌘I` | Bold or italic in a draft |
+| `⌘/` | Comment or uncomment lines |
 | `⌘E` | Open the equation builder in a draft |
 | `Esc` | Close a dialog |
 
@@ -94,7 +108,8 @@ On Windows and Linux, use `Ctrl` instead of `⌘`.
 
 - **Google Drive needs your own OAuth client.** Sign-in happens in your browser and sync uploads to a "Pyra" folder. You must first create a free Google OAuth client and load it in settings. Sync is one-way upload for now. See [docs/GOOGLE_DRIVE.md](docs/GOOGLE_DRIVE.md).
 - **Only PDF import works.** The design mentions EPUB, DOCX, HTML and Markdown. These formats are not implemented.
-- **The LaTeX preview is an approximation.** It renders a common subset (sections, equations, citations, lists, emphasis) with KaTeX. It does not run a TeX engine, so packages, custom macros and page layout are not reproduced. Use **Export .tex** and compile with your own TeX setup for the final PDF.
+- **The live preview is an approximation.** It renders the common parts of LaTeX instantly but ignores custom macros, most packages and page layout. Use the **PDF** tab for the exact result.
+- **The PDF tab needs a TeX engine.** Pyra uses Tectonic if it is installed (`brew install tectonic`), or `latexmk` from TeX Live or MacTeX. The first compile downloads the packages your paper uses, so it needs the internet once.
 - **Citation metadata is not fetched online.** Titles and authors come from the PDF's own metadata. You can edit the title in the Add papers dialog.
 - **Cancelled imports leave files behind.** If you cancel the Add papers dialog, the copied PDFs stay in `papers/`.
 

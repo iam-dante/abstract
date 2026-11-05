@@ -13,10 +13,10 @@ The Figma MCP server hit its plan rate limit during the build. The screens were 
 | 05 · Linked paper peek | `9:819` | `PeekCard` in `components/NotesPanel.tsx` | Done. **Side by side** is replaced by **Open paper**. |
 | 06 · Add papers | `9:1170` | `components/AddPapersDialog.tsx` | Done for PDF. Online citation lookup is not implemented. |
 | 07 · Settings — Appearance | `10:1422` | `components/SettingsDialog.tsx` | Done. Theme, accent, reading font, page tint and highlight labels all apply live. |
-| 08 · Write — LaTeX editor + live preview | `18:1941` | `views/DraftView.tsx`, `lib/latex.ts` | Done. The preview is HTML with KaTeX, not a compiled PDF. |
-| 09 · Write — Equation builder | `19:2049` | `components/EquationBuilder.tsx` | Done for the LaTeX input. The design's Visual and Handwrite modes are not implemented. |
-| 10 · Write — Cite from library + LaTeX guide | `20:2171` | `CitePanel` in `views/DraftView.tsx`, `\cite{` autocomplete | Done. |
-| 11 · New draft — Templates | `21:2290` | `views/NewDraftView.tsx`, `lib/templates.ts` | Done. Eight templates. The page also lists existing drafts. |
+| 08 · Write — LaTeX editor + live preview | `18:1941` | `views/DraftView.tsx`, `lib/latex.ts` | Done. Live HTML preview plus a real compiled PDF tab, Problems and Guide tabs, images, file management. |
+| 09 · Write — Equation builder | `19:2049` | `components/EquationBuilder.tsx` | Done for the LaTeX input. The design's Visual and Handwrite modes are not implemented. Opens with ⌘E. |
+| 10 · Write — Cite from library + LaTeX guide | `20:2171` | `GuideTab` in `views/DraftView.tsx`, `@` and `\cite{` autocomplete | Done. The cite list and cheat sheet live in the Guide tab. |
+| 11 · New draft — Templates | `21:2290` | `views/NewDraftView.tsx`, `lib/templates.ts` | Done. Nine templates, including a Getting started tutorial for new users. The page also lists existing drafts. |
 | 12 · Settings — Storage & sync | `22:2422` | `Storage` in `components/SettingsDialog.tsx` | UI only. Drive is not connected. |
 | 13 · Connect Google Drive | `23:2965` | `components/ConnectDriveDialog.tsx` | UI only. Sign-in is disabled. See `docs/GOOGLE_DRIVE.md`. |
 

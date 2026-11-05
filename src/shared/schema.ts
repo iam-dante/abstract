@@ -83,12 +83,16 @@ export type Highlight = z.infer<typeof Highlight>
 export const DraftFile = z.object({ id: DraftFileId, path: z.string(), content: z.string() })
 export type DraftFile = z.infer<typeof DraftFile>
 
+export const DraftAsset = z.object({ path: z.string(), size: z.number().int().nonnegative(), addedAt: z.number() })
+export type DraftAsset = z.infer<typeof DraftAsset>
+
 export const Draft = z.object({
   id: DraftId,
   title: z.string(),
   template: z.string(),
   projectId: ProjectId.nullable(),
   files: z.array(DraftFile).min(1),
+  assets: z.array(DraftAsset).default([]),
   updatedAt: z.number()
 })
 export type Draft = z.infer<typeof Draft>

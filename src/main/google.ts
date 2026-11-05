@@ -135,13 +135,21 @@ export function createGoogleDrive({ configDir, libraryDir }: { configDir: string
     const folderId = await ensureFolder(state)
     const papersDir = join(libraryDir, 'papers')
     const pdfs = (await readdir(papersDir).catch(() => [])).filter((f) => f.toLowerCase().endsWith('.pdf')).map((f) => ({ name: `papers/${f}`, path: join(papersDir, f), mimeType: 'application/pdf' }))
-    const entries = [{ name: 'library.json', path: join(libraryDir, 'library.json'), mimeType: 'application/json' }, ...pdfs]
+    const draftFiles: Array<{ name: string; path: string; mimeType: string }> = []
+    const walk = async (dir: string, prefix: string): Promise<void> => {
+      for (const entry of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+        if (entry.isDirectory()) await walk(join(dir, entry.name), `${prefix}${entry.name}/`)
+        else draftFiles.push({ name: `drafts/${prefix}${entry.name}`, path: join(dir, entry.name), mimeType: 'application/octet-stream' })
+      }
+    }
+    await walk(join(libraryDir, 'drafts'), '')
+    const entries = [{ name: 'library.json', path: join(libraryDir, 'library.json'), mimeType: 'application/json' }, ...pdfs, ...draftFiles]
     const files = { ...state.files }
     for (const entry of entries) {
       const info = await stat(entry.path)
       const known = files[entry.name]
       if (known !== undefined && known.mtimeMs === info.mtimeMs && known.size === info.size) continue
-      const id = await upload({ name: entry.name.replace('/', ' - '), bytes: await readFile(entry.path), mimeType: entry.mimeType, folderId, existingId: known?.id })
+      const id = await upload({ name: entry.name.replace(/\//g, ' - '), bytes: await readFile(entry.path), mimeType: entry.mimeType, folderId, existingId: known?.id })
       files[entry.name] = { id, mtimeMs: info.mtimeMs, size: info.size }
     }
     const next: SyncState = { folderId, lastSync: Date.now(), files }

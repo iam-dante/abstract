@@ -92,17 +92,40 @@ Highlight colours and blending follow the paper's light or dark setting, not the
 
 Reading progress updates when you scroll. A paper becomes **Finished** at 98 % scrolled.
 
-## The LaTeX preview
+## Writing and compiling
 
-`src/renderer/src/lib/latex.ts` turns a draft into HTML without a TeX engine.
+The writing view (`src/renderer/src/views/DraftView.tsx`) has an editor, a live preview, a compiled PDF, a Problems list and a Guide.
+
+### Live preview
+
+`src/renderer/src/lib/latex.ts` turns a draft into HTML without a TeX engine, so it can run on every keystroke.
 
 1. It resolves `\input` and `\include` against the draft's files, up to eight levels deep.
-2. It takes the body between `\begin{document}` and `\end{document}`, and reads `\title` and `\author` from the preamble.
-3. It numbers headings and equations in one pass in document order. Equation numbers therefore follow the chapter, for example `(2.1)`.
-4. It renders math with KaTeX, numbers `\cite` keys by first use, and flags keys that are not in the library.
-5. It escapes all remaining text before it adds markup.
+2. It protects verbatim blocks, then numbers headings, equations, figures, tables and theorems in a single pass in document order. Equation and figure numbers therefore follow the chapter, for example `(2.1)`.
+3. Commands are parsed with a brace-matching reader (`readGroup`, `replaceCommand`), so nested arguments such as `\textbf{a \emph{b}}` work.
+4. It renders twice. The first pass collects `\label` values, and the second resolves `\ref` and `\eqref`, so references written before their label still work.
+5. `\includegraphics` paths become `pyra-asset://<draft>/<path>` URLs. The main process serves them from the draft folder through a privileged custom protocol that refuses paths outside that folder.
+6. Everything not produced by Pyra is escaped before it reaches the page.
 
-`src/shared/bibtex.ts` builds `references.bib` on export from the keys the draft actually cites.
+### Real compile
+
+`src/main/latex.ts` finds an engine in `PATH` and in common install locations (Homebrew, Cargo, `/Library/TeX/texbin`). It prefers Tectonic and falls back to `latexmk`. For each compile it:
+
+1. Writes the draft's text files, a generated `references.bib` and the draft's images into `builds/<draft>/src`.
+2. Runs the engine with a 3-minute limit. Only one compile runs per draft. A newer request replaces any queued one.
+3. Returns the PDF bytes, or the issues. `src/shared/compile.ts` parses Tectonic and `latexmk` output into `{ file, line, message, hint }`. A table of common TeX errors maps each to a plain-English hint.
+
+The renderer shows the PDF with pdf.js (`src/renderer/src/components/PdfPreview.tsx`). Each page renders off-screen and swaps in when done, so a recompile does not flash or lose your scroll position.
+
+### Editor help
+
+`src/renderer/src/lib/latexEditor.ts` adds CodeMirror extensions:
+
+- **Completion.** Commands as snippets, environments that insert their `\end`, `\ref{` labels, `\includegraphics{` images, and `@` or `\cite{` paper search.
+- **Lint.** `findProblems` checks braces, `\begin` and `\end` pairs, cite keys, labels and image paths. Compiler errors for the open file appear as diagnostics on their lines.
+- **Keys.** `⌘B`, `⌘I`, `⌘/`, `⌘E`, and `⌘S` or `⌘Enter` to compile.
+
+Images live in `drafts/<draft>/figures/` in the library folder. The draft record lists them in `assets`, and export and Drive sync include them.
 
 ## Tests
 
@@ -111,11 +134,13 @@ Reading progress updates when you scroll. A paper becomes **Finished** at 98 % s
 | Library logic | `src/shared/library.test.ts` | Cite key generation, filtering, search, sorting and counts. |
 | BibTeX | `src/shared/bibtex.test.ts` | Cited key extraction, entry format and escaping. |
 | LaTeX preview | `src/renderer/src/lib/latex.test.ts` | Numbering, `\input` resolution, citation order and HTML escaping. |
+| Compile output | `src/shared/compile.test.ts` | Parsing real Tectonic and latexmk output, hints, de-duplication. |
+| Editor problems | `src/renderer/src/lib/latexEditor.test.ts` | Braces, environments, unknown keys, labels and images, positions after comments. |
 | Selection geometry | `src/renderer/src/lib/rects.test.ts` | Normalizing and merging selection rectangles, and hit-testing. |
 | Notes | `src/renderer/src/lib/notes.test.ts` | Parsing headings, paragraphs and lists. |
 | Cite search | `src/renderer/src/lib/citeSearch.test.ts` | Ranking papers by author, title word and year. |
 | Google sign-in | `src/main/googleAuth.test.ts` | Client file parsing, PKCE, consent URL, callback state check, email claim. |
-| End to end | `e2e/app.spec.ts`, `e2e/feedback.spec.ts` | Launch the built app against a temporary library and walk the main flows, including project editing, trash, partial highlights, paper theme, panel resizing and citing. |
+| End to end | `e2e/app.spec.ts`, `e2e/feedback.spec.ts`, `e2e/writing.spec.ts` | Launch the built app against a temporary library and walk the main flows, including project editing, trash, partial highlights, paper theme, panel resizing, citing, images, autocomplete, problems and real PDF compiles. |
 
 The end-to-end suite checks real behavior. A highlight made by dragging the mouse must appear in `library.json`. A linked paper must show in the peek card. An inserted equation must appear in the preview with the next number. The suite saves screenshots to `test-results/screens/`.
 

@@ -90,7 +90,7 @@ test('drafts render LaTeX with numbered equations and library citations', async 
   await page.waitForTimeout(250)
   await page.screenshot({ path: join(shots, '08-editor.png') })
 
-  await page.getByRole('button', { name: 'background.tex' }).click()
+  await page.getByRole('button', { name: 'background.tex', exact: true }).click()
   await page.locator('.cm-content').click()
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
   await page.getByRole('button', { name: 'Equation' }).click()
@@ -101,6 +101,9 @@ test('drafts render LaTeX with numbered equations and library citations', async 
   await expect(preview).toContainText('(2.2)')
 
   await page.getByRole('button', { name: 'Cite', exact: true }).click()
+  await expect(page.locator('.cm-tooltip-autocomplete')).toContainText('Attention Is All You Need')
+  await page.keyboard.press('Escape')
+  await page.getByRole('tab', { name: 'Guide' }).click()
   await expect(page.getByText('Cheat sheet')).toBeVisible()
   await page.waitForTimeout(250)
   await page.screenshot({ path: join(shots, '10-cite.png') })

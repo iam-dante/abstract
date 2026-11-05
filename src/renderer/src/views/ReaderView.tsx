@@ -10,6 +10,7 @@ import { loadPdf } from '@/lib/pdf'
 import { useLibrary, useStore } from '@/state/store'
 import { PdfViewer, type PdfSelection, type PdfViewerHandle } from '@/components/PdfViewer'
 import { NotesPanel } from '@/components/NotesPanel'
+import { PanelResizer } from '@/components/PanelResizer'
 import { TopBar } from '@/components/TopBar'
 import { Button, IconButton } from '@/components/ui'
 
@@ -246,7 +247,7 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
         </div>
       </div>
 
-      {panelOpen && <PanelResizer width={panelWidth} onResize={setPanelWidth} onCommit={(w) => updateSettings({ readerPanelWidth: w })} />}
+      {panelOpen && <PanelResizer label="Resize notes panel" width={panelWidth} min={300} max={() => Math.min(900, window.innerWidth - 232 - 360)} defaultWidth={440} onResize={setPanelWidth} onCommit={(w) => updateSettings({ readerPanelWidth: w })} />}
       {panelOpen && (
         <NotesPanel
           width={panelWidth}
@@ -349,63 +350,6 @@ function HighlightPopover({ id, anchor, onClose }: { id: HighlightId; anchor: { 
         onChange={(e) => update(id, { comment: e.target.value })}
         className="mt-1.5 h-16 w-full resize-none rounded-md border border-line bg-app p-2 text-[12px] outline-none focus:border-accent"
       />
-    </div>
-  )
-}
-
-const MIN_PANEL = 300
-const MIN_PDF = 360
-
-function PanelResizer({ width, onResize, onCommit }: { width: number; onResize: (w: number) => void; onCommit: (w: number) => void }): ReactNode {
-  const clamp = (w: number): number => Math.round(Math.min(Math.max(w, MIN_PANEL), Math.min(900, window.innerWidth - 232 - MIN_PDF)))
-  const start = (e: React.PointerEvent<HTMLDivElement>): void => {
-    e.preventDefault()
-    const handle = e.currentTarget
-    const pointerId = e.pointerId
-    const startX = e.clientX
-    const startWidth = width
-    let latest = width
-    handle.setPointerCapture(pointerId)
-    const move = (ev: PointerEvent): void => {
-      latest = clamp(startWidth + (startX - ev.clientX))
-      onResize(latest)
-    }
-    const up = (): void => {
-      handle.removeEventListener('pointermove', move)
-      handle.removeEventListener('pointerup', up)
-      handle.removeEventListener('pointercancel', up)
-      if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId)
-      document.body.style.cursor = ''
-      onCommit(latest)
-    }
-    document.body.style.cursor = 'col-resize'
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', up)
-    handle.addEventListener('pointercancel', up)
-  }
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      aria-label="Resize notes panel"
-      aria-valuenow={width}
-      tabIndex={0}
-      onPointerDown={start}
-      onDoubleClick={() => {
-        onResize(440)
-        onCommit(440)
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-          const next = clamp(width + (e.key === 'ArrowLeft' ? 24 : -24))
-          onResize(next)
-          onCommit(next)
-        }
-      }}
-      className="group relative z-10 -mx-1 w-2 shrink-0 cursor-col-resize outline-none"
-      data-testid="panel-resizer"
-    >
-      <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line transition-colors group-hover:w-0.5 group-hover:bg-accent group-focus-visible:bg-accent" />
     </div>
   )
 }
