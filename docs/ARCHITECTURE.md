@@ -84,7 +84,11 @@ Some decisions in this shape:
 5. On mouse up, the viewer reads the DOM selection. `normalizeRects` in `src/renderer/src/lib/rects.ts` converts the selection rectangles to page fractions and merges spans on the same line.
 6. A click with no selection hit-tests the stored highlight rects. A hit opens the highlight popover.
 
-Chromium extends a selection to the end of its container when the pointer moves into a gap between text spans. That made a short drag highlight a whole paragraph. `src/renderer/src/lib/textSelection.ts` applies the fix from the pdf.js viewer. On every `selectionchange` it moves an invisible end-of-content element right after the selection's focus, so gaps resolve to the nearest line. `textRects` then measures only the text nodes inside the range.
+Pyra does not rely on Chromium's native drag selection inside PDFs. Over pdf.js text layers it is unreliable: a drag into the gap between lines jumps to the end of the paragraph, and on some lines the selection never anchors at all. `src/renderer/src/lib/textSelection.ts` takes over instead. On mouse down it finds the character under the pointer with `caretPositionFromPoint`, then on every move it sets the selection from that character to the character under the pointer. A character counts only if its line is under the pointer, so gaps keep the last valid end. Double-click and shift-click still use the native behaviour. `textRects` then measures only the text nodes inside the range.
+
+Pages render at true size: zoom 100% equals 96/72 CSS pixels per PDF point, the same as browsers and Preview. The canvas is drawn at no less than twice the CSS size, capped at 32 megapixels per page, so text stays sharp on any screen. The reader opens at **Fit** width, which follows the reading area as you resize the notes panel.
+
+Highlight colours and blending follow the paper's light or dark setting, not the app theme. On light paper they multiply onto the page; on dark paper they use a screen blend.
 
 Reading progress updates when you scroll. A paper becomes **Finished** at 98 % scrolled.
 

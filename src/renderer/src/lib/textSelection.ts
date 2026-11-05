@@ -1,86 +1,41 @@
-const layers = new Map<HTMLElement, HTMLElement>()
-let previousRange: Range | null = null
-let listening = false
+type Caret = { node: Text; offset: number }
 
-function reset(endDiv: HTMLElement, textLayer: HTMLElement): void {
-  textLayer.append(endDiv)
-  endDiv.style.width = ''
-  endDiv.style.height = ''
-  endDiv.style.userSelect = ''
-  textLayer.classList.remove('selecting')
+type CaretDocument = Document & {
+  caretPositionFromPoint?: (x: number, y: number) => { offsetNode: Node; offset: number } | null
+  caretRangeFromPoint?: (x: number, y: number) => Range | null
 }
 
-function onPointerUp(): void {
-  for (const [textLayer, endDiv] of layers) reset(endDiv, textLayer)
+export function textCaretAt(x: number, y: number): Caret | null {
+  const doc = document as CaretDocument
+  const pos = doc.caretPositionFromPoint?.(x, y)
+  const node = pos?.offsetNode ?? doc.caretRangeFromPoint?.(x, y)?.startContainer ?? null
+  const offset = pos?.offset ?? doc.caretRangeFromPoint?.(x, y)?.startOffset ?? 0
+  const span = node instanceof Text ? node.parentElement : null
+  if (!(node instanceof Text) || span === null || span.closest('.textLayer') === null) return null
+  const box = span.getBoundingClientRect()
+  const slack = Math.max(2, box.height * 0.25)
+  if (y < box.top - slack || y > box.bottom + slack || x < box.left - box.height * 2 || x > box.right + box.height * 2) return null
+  return { node, offset: Math.min(offset, node.length) }
 }
 
-function onSelectionChange(): void {
+export function startTextDrag(start: Caret, onEnd: () => void): void {
   const selection = document.getSelection()
-  if (selection === null || selection.rangeCount === 0) {
-    for (const [textLayer, endDiv] of layers) reset(endDiv, textLayer)
-    previousRange = null
-    return
+  if (selection === null) return
+  selection.setBaseAndExtent(start.node, start.offset, start.node, start.offset)
+  let last = start
+  const move = (e: MouseEvent): void => {
+    const caret = textCaretAt(e.clientX, e.clientY)
+    if (caret === null) return
+    last = caret
+    selection.setBaseAndExtent(start.node, start.offset, last.node, last.offset)
   }
-
-  const active = new Set<HTMLElement>()
-  for (let i = 0; i < selection.rangeCount; i++) {
-    const range = selection.getRangeAt(i)
-    for (const textLayer of layers.keys()) {
-      if (!active.has(textLayer) && range.intersectsNode(textLayer)) active.add(textLayer)
-    }
+  const up = (): void => {
+    window.removeEventListener('mousemove', move)
+    window.removeEventListener('mouseup', up, true)
+    onEnd()
   }
-  for (const [textLayer, endDiv] of layers) {
-    if (active.has(textLayer)) textLayer.classList.add('selecting')
-    else reset(endDiv, textLayer)
-  }
-
-  const range = selection.getRangeAt(0)
-  const modifyStart =
-    previousRange !== null &&
-    (range.compareBoundaryPoints(Range.END_TO_END, previousRange) === 0 || range.compareBoundaryPoints(Range.START_TO_END, previousRange) === 0)
-  let anchor: Node | null = modifyStart ? range.startContainer : range.endContainer
-  if (anchor?.nodeType === Node.TEXT_NODE) anchor = anchor.parentNode
-  if (!modifyStart && range.endOffset === 0 && anchor !== null) {
-    do {
-      while (anchor !== null && anchor.previousSibling === null) anchor = anchor.parentNode
-      anchor = anchor?.previousSibling ?? null
-    } while (anchor !== null && anchor.childNodes.length === 0)
-  }
-
-  const anchorEl = anchor instanceof HTMLElement ? anchor : null
-  const textLayer = anchorEl?.parentElement?.closest<HTMLElement>('.textLayer') ?? null
-  const endDiv = textLayer === null ? undefined : layers.get(textLayer)
-  if (anchorEl !== null && textLayer !== null && endDiv !== undefined) {
-    endDiv.style.width = textLayer.style.width
-    endDiv.style.height = textLayer.style.height
-    endDiv.style.userSelect = 'text'
-    anchorEl.parentElement?.insertBefore(endDiv, modifyStart ? anchorEl : anchorEl.nextSibling)
-  }
-  previousRange = range.cloneRange()
-}
-
-export function registerTextLayer(textLayer: HTMLElement, endDiv: HTMLElement): () => void {
-  layers.set(textLayer, endDiv)
-  const onDown = (): void => textLayer.classList.add('selecting')
-  textLayer.addEventListener('mousedown', onDown)
-  if (!listening) {
-    listening = true
-    document.addEventListener('pointerup', onPointerUp)
-    window.addEventListener('blur', onPointerUp)
-    document.addEventListener('keyup', onPointerUp)
-    document.addEventListener('selectionchange', onSelectionChange)
-  }
-  return () => {
-    textLayer.removeEventListener('mousedown', onDown)
-    layers.delete(textLayer)
-    if (layers.size === 0 && listening) {
-      listening = false
-      document.removeEventListener('pointerup', onPointerUp)
-      window.removeEventListener('blur', onPointerUp)
-      document.removeEventListener('keyup', onPointerUp)
-      document.removeEventListener('selectionchange', onSelectionChange)
-    }
-  }
+  window.addEventListener('mousemove', move)
+  window.addEventListener('mouseup', up, true)
 }
 
 export function textRects(range: Range): DOMRect[] {

@@ -12,7 +12,7 @@ The app implements the "Marginalia — Paper Reader" Figma design. See [docs/DES
 - **Manage projects.** Right-click a project, or click its **⋯** button, to rename it, change its icon and color, or move it to the trash. Drag projects to reorder them. Drag a paper card onto a project to add it there. On a project page, click the title or description to edit it, and click the icon to pick a new one.
 - **Use the trash.** Moving a paper or project to the trash hides it everywhere. Open **Trash** in the sidebar to restore items, delete them forever, or empty the trash.
 - **Import PDFs.** Click **Add papers**, press `⌘O`, or drop PDF files onto the window. Pyra copies each file into your library and reads the title, authors and page count from the PDF metadata.
-- **Read and highlight.** The reader renders PDFs with pdf.js and a selectable text layer. Select text to open the toolbar. Pick one of five colors, or press `1` to `5`. A highlight covers only the words you drag across, even when the drag ends between lines.
+- **Read and highlight.** The reader renders PDFs with pdf.js and a selectable text layer. Select text to open the toolbar. Pick one of five colors, or press `1` to `5`. A highlight covers only the words you drag across, even when the drag ends between lines. Pages open at **Fit** width and render at twice screen resolution or better.
 - **Read in light or dark.** The sun and moon buttons in the reader switch only the paper between light and dark. The rest of the app keeps its own theme.
 - **Resize the reader.** Drag the line between the PDF and the notes panel. Double-click it to reset. Pyra remembers the width.
 - **Take notes.** Each paper has reading notes with headings and lists. Each highlight can have its own comment.
@@ -81,6 +81,7 @@ To reset to the sample library, quit the app and delete the `library` folder.
 | `⌘,` | Open settings |
 | `⌘[` | Go back |
 | `⌘+` and `⌘−` | Zoom the reader |
+| `⌘0` | Fit the page to the reading width |
 | `⌘\` | Show or hide the notes panel |
 | `1` to `5` | Highlight the current selection in a color |
 | `@` then Enter | Cite a paper by name in a draft |

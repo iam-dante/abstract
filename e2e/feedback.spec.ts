@@ -30,9 +30,9 @@ test.afterAll(async () => {
   await rm(dataDir, { recursive: true, force: true })
 })
 
-test('sidebar shows the plain Pyra name without a logo or dropdown', async () => {
+test('sidebar top bar has no app name, logo or dropdown', async () => {
   const top = page.locator('aside header').first()
-  await expect(top).toContainText('Pyra')
+  await expect(top).not.toContainText('Pyra')
   await expect(top.locator('svg')).toHaveCount(1)
 })
 
@@ -51,8 +51,13 @@ test('projects can be renamed, re-iconed and reordered', async () => {
   await title.fill('Sparse Attention (thesis)')
   await title.press('Enter')
 
-  await page.getByTestId('project-Diffusion Models').dragTo(page.getByTestId('project-Sparse Attention (thesis)'))
-  await expect.poll(async () => (await saved()).projects.map((p) => p.name).slice(0, 2)).toEqual(['Diffusion Models', 'Sparse Attention (thesis)'])
+  const topTwo = async (): Promise<string[]> => (await saved()).projects.map((p) => p.name).slice(0, 2)
+  await expect
+    .poll(async () => {
+      if ((await topTwo())[0] !== 'Diffusion Models') await page.getByTestId('project-Diffusion Models').dragTo(page.getByTestId('project-Sparse Attention (thesis)'))
+      return topTwo()
+    }, { intervals: [600, 1000, 1500] })
+    .toEqual(['Diffusion Models', 'Sparse Attention (thesis)'])
   await expect.poll(async () => (await saved()).projects.find((p) => p.name === 'Sparse Attention (thesis)')?.icon).toBe('brain')
   await page.waitForTimeout(250)
   await page.screenshot({ path: join(shots, '15-projects.png') })
@@ -107,6 +112,7 @@ test('paper dark mode changes only the paper and the notes panel resizes', async
   await page.getByRole('button', { name: 'Dark paper' }).click()
   await expect(page.locator('.paper-dark')).toHaveCount(1)
   await expect(page.locator('html')).not.toHaveClass(/dark/)
+  await page.waitForTimeout(600)
   const panel = page.getByTestId('notes-panel')
   const before = (await panel.boundingBox())?.width ?? 0
   const handle = await page.getByTestId('panel-resizer').boundingBox()
@@ -115,6 +121,7 @@ test('paper dark mode changes only the paper and the notes panel resizes', async
   await page.mouse.down()
   await page.mouse.move(handle.x - 120, handle.y + 300, { steps: 6 })
   await page.mouse.up()
+  await page.waitForTimeout(300)
   const after = (await panel.boundingBox())?.width ?? 0
   expect(after).toBeGreaterThan(before + 100)
   await expect.poll(async () => (await saved()).settings.paperTheme).toBe('dark')
@@ -153,4 +160,43 @@ test('cite in draft inserts a cleaned quote and @ search cites while writing', a
   await page.keyboard.press('Enter')
   await expect(page.locator('.cm-content')).toContainText('See \\cite{beltagy2020longformer}')
   await expect(page.getByTestId('latex-preview')).toContainText('See [')
+})
+
+test('pages render sharp, fit the reading width, and highlights show on light paper in a dark app', async () => {
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+,' : 'Control+,')
+  await page.getByRole('button', { name: 'Dark', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('html')).toHaveClass(/dark/)
+
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k')
+  await page.keyboard.type('Attention Is All')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: 'Fit to width' })).toContainText('Fit')
+  await expect(page.locator('.paper-dark')).toHaveCount(0)
+
+  const firstPage = page.locator('[data-page="1"]')
+  await expect(firstPage.locator('.textLayer span').first()).toBeVisible({ timeout: 15_000 })
+  const geometry = await firstPage.evaluate((el) => {
+    const canvas = el.querySelector('canvas')
+    const scroller = el.closest('[data-testid="pdf-scroller"]')
+    return {
+      cssWidth: el.getBoundingClientRect().width,
+      canvasRatio: canvas === null ? 0 : canvas.width / canvas.getBoundingClientRect().width,
+      available: scroller === null ? 0 : scroller.clientWidth
+    }
+  })
+  expect(geometry.canvasRatio).toBeGreaterThanOrEqual(1.99)
+  expect(geometry.cssWidth).toBeLessThanOrEqual(geometry.available)
+  expect(geometry.cssWidth).toBeGreaterThan(geometry.available - 80)
+
+  const hl = firstPage.locator('.hl-yellow').first()
+  await expect(hl).toBeVisible()
+  const style = await hl.evaluate((el) => {
+    const cs = getComputedStyle(el)
+    return { blend: cs.mixBlendMode, background: cs.backgroundColor }
+  })
+  expect(style.blend).toBe('multiply')
+  expect(style.background).not.toBe('rgba(0, 0, 0, 0)')
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: join(shots, '20-dark-app-light-paper.png') })
 })

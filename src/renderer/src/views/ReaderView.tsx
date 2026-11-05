@@ -15,7 +15,7 @@ import { Button, IconButton } from '@/components/ui'
 
 type Popover = { kind: 'selection'; selection: PdfSelection } | { kind: 'highlight'; id: HighlightId; anchor: { x: number; y: number } } | null
 
-const ZOOMS = [0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
+const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
 export function ReaderView({ paperId, focus }: { paperId: Paper['id']; focus: HighlightId | null }): ReactNode {
   const library = useLibrary()
@@ -35,7 +35,8 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
 
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [zoomIndex, setZoomIndex] = useState(2)
+  const [zoom, setZoom] = useState<number | 'fit'>('fit')
+  const [fitZoom, setFitZoom] = useState(1)
   const [page, setPage] = useState(1)
   const [panelOpen, setPanelOpen] = useState(true)
   const [popover, setPopover] = useState<Popover>(null)
@@ -48,7 +49,9 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
 
   const highlights = highlightsFor(library, paper.id)
   const project = library.projects.find((p) => paper.projectIds.includes(p.id))
-  const scale = ZOOMS[zoomIndex] ?? 1
+  const effectiveZoom = zoom === 'fit' ? fitZoom : zoom
+  const zoomIn = (): void => setZoom(ZOOMS.find((z) => z > effectiveZoom + 0.01) ?? ZOOMS[ZOOMS.length - 1] ?? 2)
+  const zoomOut = (): void => setZoom([...ZOOMS].reverse().find((z) => z < effectiveZoom - 0.01) ?? ZOOMS[0] ?? 0.5)
 
   useEffect(() => {
     if (paper.pdfFile === null) return
@@ -75,10 +78,13 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
       const mod = e.metaKey || e.ctrlKey
       if (mod && (e.key === '=' || e.key === '+')) {
         e.preventDefault()
-        setZoomIndex((z) => Math.min(ZOOMS.length - 1, z + 1))
+        zoomIn()
       } else if (mod && e.key === '-') {
         e.preventDefault()
-        setZoomIndex((z) => Math.max(0, z - 1))
+        zoomOut()
+      } else if (mod && e.key === '0') {
+        e.preventDefault()
+        setZoom('fit')
       } else if (mod && e.key === '\\') {
         e.preventDefault()
         setPanelOpen((o) => !o)
@@ -145,11 +151,20 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
           </div>
           <div className="no-drag flex shrink-0 items-center gap-1 text-[12px] text-fg-muted">
             <div className="flex items-center rounded-md border border-line">
-              <IconButton label="Zoom out" className="h-6" onClick={() => setZoomIndex((z) => Math.max(0, z - 1))}>
+              <IconButton label="Zoom out" className="h-6" onClick={zoomOut}>
                 <Minus size={13} />
               </IconButton>
-              <span className="w-10 text-center tabular-nums">{Math.round(scale * 100)}%</span>
-              <IconButton label="Zoom in" className="h-6" onClick={() => setZoomIndex((z) => Math.min(ZOOMS.length - 1, z + 1))}>
+              <button
+                type="button"
+                title={zoom === 'fit' ? 'Fit to width' : 'Fit to width (⌘0)'}
+                aria-label="Fit to width"
+                aria-pressed={zoom === 'fit'}
+                onClick={() => setZoom('fit')}
+                className={clsx('h-6 w-[68px] rounded text-center tabular-nums hover:bg-hover', zoom === 'fit' && 'text-accent')}
+              >
+                {zoom === 'fit' ? `Fit · ${Math.round(fitZoom * 100)}%` : `${Math.round(zoom * 100)}%`}
+              </button>
+              <IconButton label="Zoom in" className="h-6" onClick={zoomIn}>
                 <Plus size={13} />
               </IconButton>
             </div>
@@ -190,7 +205,8 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
             <PdfViewer
               ref={viewer}
               doc={doc}
-              scale={scale}
+              zoom={zoom}
+              onFitZoom={setFitZoom}
               highlights={highlights}
               activeHighlight={active}
               onScroll={onScroll}
@@ -344,22 +360,28 @@ function PanelResizer({ width, onResize, onCommit }: { width: number; onResize: 
   const clamp = (w: number): number => Math.round(Math.min(Math.max(w, MIN_PANEL), Math.min(900, window.innerWidth - 232 - MIN_PDF)))
   const start = (e: React.PointerEvent<HTMLDivElement>): void => {
     e.preventDefault()
+    const handle = e.currentTarget
+    const pointerId = e.pointerId
     const startX = e.clientX
     const startWidth = width
     let latest = width
+    handle.setPointerCapture(pointerId)
     const move = (ev: PointerEvent): void => {
       latest = clamp(startWidth + (startX - ev.clientX))
       onResize(latest)
     }
     const up = (): void => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
+      handle.removeEventListener('pointermove', move)
+      handle.removeEventListener('pointerup', up)
+      handle.removeEventListener('pointercancel', up)
+      if (handle.hasPointerCapture(pointerId)) handle.releasePointerCapture(pointerId)
       document.body.style.cursor = ''
       onCommit(latest)
     }
     document.body.style.cursor = 'col-resize'
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', up)
+    handle.addEventListener('pointercancel', up)
   }
   return (
     <div

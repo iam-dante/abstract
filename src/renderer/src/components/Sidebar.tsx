@@ -109,8 +109,7 @@ export function Sidebar(): ReactNode {
 
   return (
     <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-line bg-sidebar">
-      <TopBar className={clsx('justify-between pr-2', window.pyra.platform === 'darwin' ? 'pl-[84px]' : 'pl-4')}>
-        <span className="truncate text-[14px] font-semibold tracking-[-0.01em]">Pyra</span>
+      <TopBar className="justify-end pr-2">
         <button type="button" aria-label="New draft" title="New draft" className="no-drag rounded-md p-1 text-fg-muted hover:bg-hover" onClick={() => navigate({ kind: 'newDraft' })}>
           <SquarePen size={15} />
         </button>

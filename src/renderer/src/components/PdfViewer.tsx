@@ -3,7 +3,7 @@ import { TextLayer, type PDFDocumentProxy } from 'pdfjs-dist'
 import { clsx } from 'clsx'
 import type { Highlight, HighlightId, Rect } from '@shared/schema'
 import { hitTest, normalizeRects } from '@/lib/rects'
-import { registerTextLayer, textRects } from '@/lib/textSelection'
+import { startTextDrag, textCaretAt, textRects } from '@/lib/textSelection'
 
 export type PdfSelection = { page: number; rects: Rect[]; text: string; anchor: { x: number; y: number } }
 
@@ -14,7 +14,8 @@ export type PdfViewerHandle = {
 
 type Props = {
   doc: PDFDocumentProxy
-  scale: number
+  zoom: number | 'fit'
+  onFitZoom: (zoom: number) => void
   highlights: readonly Highlight[]
   activeHighlight: HighlightId | null
   onSelection: (selection: PdfSelection | null) => void
@@ -24,9 +25,47 @@ type Props = {
 
 type Size = { width: number; height: number }
 
-export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({ doc, scale, highlights, activeHighlight, onSelection, onHighlightClick, onScroll }, ref) {
+const PDF_TO_CSS_UNITS = 96 / 72
+const MAX_CANVAS_PIXELS = 32_000_000
+
+function outputPixelRatio(cssWidth: number, cssHeight: number): number {
+  const wanted = Math.max(2, window.devicePixelRatio || 1)
+  const fits = Math.sqrt(MAX_CANVAS_PIXELS / (cssWidth * cssHeight))
+  return Math.min(wanted, fits)
+}
+
+export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({ doc, zoom, onFitZoom, highlights, activeHighlight, onSelection, onHighlightClick, onScroll }, ref) {
   const scroller = useRef<HTMLDivElement>(null)
   const [sizes, setSizes] = useState<Size[]>([])
+  const [containerWidth, setContainerWidth] = useState(0)
+
+  useEffect(() => {
+    const el = scroller.current
+    if (el === null) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let first = true
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry?.contentRect.width ?? 0
+      clearTimeout(timer)
+      if (first) {
+        first = false
+        setContainerWidth(width)
+      } else timer = setTimeout(() => setContainerWidth((prev) => (Math.abs(prev - width) < 4 ? prev : width)), 150)
+    })
+    observer.observe(el)
+    return () => {
+      clearTimeout(timer)
+      observer.disconnect()
+    }
+  }, [])
+
+  const widest = sizes.reduce((max, s) => Math.max(max, s.width), 0)
+  const fitZoom = widest > 0 && containerWidth > 0 ? Math.min(3, Math.max(0.5, (containerWidth - 64) / (widest * PDF_TO_CSS_UNITS))) : 1
+  const scale = (zoom === 'fit' ? fitZoom : zoom) * PDF_TO_CSS_UNITS
+
+  useEffect(() => {
+    onFitZoom(fitZoom)
+  }, [fitZoom, onFitZoom])
 
   useEffect(() => {
     let alive = true
@@ -58,6 +97,14 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
       if (el !== null) scroller.current?.scrollTo({ top: el.offsetTop - 16, behavior: 'smooth' })
     }
   }))
+
+  const handleMouseDown = (event: React.MouseEvent): void => {
+    if (event.button !== 0 || event.detail > 1 || event.shiftKey) return
+    const caret = textCaretAt(event.clientX, event.clientY)
+    if (caret === null) return
+    event.preventDefault()
+    startTextDrag(caret, () => undefined)
+  }
 
   const handleMouseUp = (event: React.MouseEvent): void => {
     const selection = window.getSelection()
@@ -98,9 +145,9 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
   }
 
   return (
-    <div ref={scroller} onMouseUp={handleMouseUp} onScroll={handleScroll} className="scroll-thin h-full overflow-auto bg-muted/60 dark:bg-app" data-testid="pdf-scroller">
+    <div ref={scroller} onMouseDown={handleMouseDown} onMouseUp={handleMouseUp} onScroll={handleScroll} className="scroll-thin h-full overflow-auto bg-muted/60 [scrollbar-gutter:stable] dark:bg-app" data-testid="pdf-scroller">
       <div className="flex flex-col items-center gap-5 px-8 py-6">
-        {sizes.map((size, i) => (
+        {containerWidth > 0 && sizes.map((size, i) => (
           <PdfPage
             key={i}
             doc={doc}
@@ -137,29 +184,23 @@ function PdfPage({ doc, pageNumber, size, scale, highlights, activeHighlight }: 
     void doc.getPage(pageNumber).then(async (page) => {
       if (cancelled || canvasRef.current === null || textRef.current === null) return
       const viewport = page.getViewport({ scale })
-      const dpr = window.devicePixelRatio || 1
+      const pixelRatio = outputPixelRatio(viewport.width, viewport.height)
+      const renderViewport = page.getViewport({ scale: scale * pixelRatio })
       const canvas = canvasRef.current
-      canvas.width = Math.floor(viewport.width * dpr)
-      canvas.height = Math.floor(viewport.height * dpr)
+      canvas.width = Math.round(renderViewport.width)
+      canvas.height = Math.round(renderViewport.height)
       canvas.style.width = `${viewport.width}px`
       canvas.style.height = `${viewport.height}px`
-      const task = page.render({ canvas, viewport, transform: dpr === 1 ? undefined : [dpr, 0, 0, dpr, 0, 0] })
+      const task = page.render({ canvas, viewport: renderViewport })
       const container = textRef.current
       container.replaceChildren()
       const textLayer = new TextLayer({ textContentSource: page.streamTextContent(), container, viewport })
-      let unregister = (): void => undefined
       cleanup = () => {
         task.cancel()
         textLayer.cancel()
-        unregister()
       }
       try {
         await Promise.all([task.promise, textLayer.render()])
-        if (cancelled) return
-        const end = document.createElement('div')
-        end.className = 'endOfContent'
-        container.append(end)
-        unregister = registerTextLayer(container, end)
       } catch {
         return
       }
