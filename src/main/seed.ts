@@ -1,0 +1,251 @@
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import {
+  newDraftFileId,
+  newDraftId,
+  newHighlightId,
+  newPaperId,
+  newProjectId,
+  newTagId
+} from '@shared/library'
+import type { Draft, Highlight, HighlightColor, Library, Paper, Project, Tag } from '@shared/schema'
+import { renderSamplePdf, type SamplePaper } from './samplePdf'
+
+const ATTENTION: SamplePaper = {
+  title: 'Attention Is All You Need',
+  authors: ['Ashish Vaswani', 'Noam Shazeer', 'Niki Parmar', 'Jakob Uszkoreit', 'Llion Jones', 'Aidan N. Gomez', 'Lukasz Kaiser', 'Illia Polosukhin'],
+  venue: 'NeurIPS 2017 - sample excerpt written for the Pyra demo',
+  abstract:
+    'This is a short demo document that paraphrases the core ideas of the Transformer so that Pyra has something to open on first launch. It is not the original paper. Import the real PDF from arXiv to read the authoritative text. The Transformer replaces recurrence with attention, which lets every position in a sequence look at every other position in a single step.',
+  sections: [
+    {
+      heading: '3.2 Attention',
+      paragraphs: [
+        'An attention function takes a query and a set of key and value pairs and returns a weighted sum of the values. The weight on each value comes from a compatibility score between the query and that value\'s key. Every input to this function is a vector.',
+        'Intuitively, the query asks a question, each key advertises what its position can answer, and the value is the content that gets passed along when the match is good.'
+      ]
+    },
+    {
+      heading: '3.2.1 Scaled Dot-Product Attention',
+      paragraphs: [
+        'The variant used here computes the dot product of the query with every key, divides each score by the square root of the key dimension, and applies a softmax to turn the scores into weights. In matrix form this is softmax(QK^T / sqrt(d_k)) V.',
+        'Additive attention and dot-product attention are the two most common choices. They have similar theoretical complexity, but dot-product attention is much faster and more memory-efficient in practice because it maps onto highly optimised matrix multiplication.',
+        'For large key dimensions the raw dot products grow large, which pushes the softmax into regions where its gradient is tiny. Scaling by one over the square root of d_k counteracts this effect and keeps training stable.'
+      ]
+    },
+    {
+      heading: '3.2.2 Multi-Head Attention',
+      paragraphs: [
+        'Instead of a single attention function over full-width vectors, the model projects queries, keys and values several times with different learned projections and runs attention on each projection in parallel. The outputs are concatenated and projected once more.',
+        'Multiple heads let the model attend to information from different representation subspaces at different positions. With a single head, averaging tends to blur these distinct signals together.'
+      ]
+    },
+    {
+      heading: '4 Why Self-Attention',
+      paragraphs: [
+        'Three properties motivate self-attention: the total computation per layer, how much of that computation can run in parallel, and the path length between long-range dependencies in the network.',
+        'A self-attention layer connects all positions with a constant number of sequential operations, whereas a recurrent layer needs a number of operations that grows with sequence length. The price is quadratic cost in sequence length, which later work on sparse and linear attention tries to reduce.',
+        'As a side benefit, attention weights can be inspected. Individual heads often appear to learn distinct tasks, and many show behaviour related to the syntactic and semantic structure of sentences.'
+      ]
+    }
+  ]
+}
+
+const LONGFORMER: SamplePaper = {
+  title: 'Longformer: The Long-Document Transformer',
+  authors: ['Iz Beltagy', 'Matthew E. Peters', 'Arman Cohan'],
+  venue: 'arXiv 2020 - sample excerpt written for the Pyra demo',
+  abstract:
+    'This demo document paraphrases the main idea of Longformer for the Pyra sample library. It is not the original paper. Standard self-attention scales quadratically with sequence length, which makes long documents expensive. Longformer combines a local sliding-window attention with a small amount of task-motivated global attention so that cost grows linearly.',
+  sections: [
+    {
+      heading: '3 Longformer',
+      paragraphs: [
+        'The attention pattern is sparse. Each token attends to a fixed-size window of neighbours on both sides. Stacking layers grows the receptive field, much like stacked convolutions do in vision models.',
+        'A dilated sliding window leaves gaps between attended positions, which enlarges the receptive field further without extra cost. Different heads can use different dilation settings.',
+        'Some tokens need to see the whole sequence, for example the classification token or the question tokens in question answering. These tokens receive global attention: they attend to every position, and every position attends to them.'
+      ]
+    },
+    {
+      heading: '4 Implementation',
+      paragraphs: [
+        'A naive implementation of banded attention with standard matrix operations wastes memory on the zero entries. A custom kernel computes only the non-zero diagonals, which keeps memory linear in sequence length.',
+        'The model is initialised from a pretrained short-context checkpoint by copying its position embeddings several times, which lets pretraining continue on long documents with modest compute.'
+      ]
+    }
+  ]
+}
+
+type SeedPaper = Omit<Paper, 'id' | 'projectIds' | 'tagIds' | 'citeKey' | 'notes' | 'abstract' | 'starred' | 'addedAt' | 'lastOpenedAt' | 'pdfFile' | 'pageCount'> & {
+  key: string
+  projects: string[]
+  tags: string[]
+  sample?: SamplePaper
+}
+
+const PAPERS: SeedPaper[] = [
+  { key: 'vaswani2017attention', title: ATTENTION.title, authors: ATTENTION.authors, venue: 'NeurIPS 2017', year: 2017, status: 'reading', progress: 0.62, projects: ['sparse'], tags: ['transformers', 'cite'], sample: ATTENTION },
+  { key: 'beltagy2020longformer', title: LONGFORMER.title, authors: LONGFORMER.authors, venue: 'arXiv 2020', year: 2020, status: 'finished', progress: 1, projects: ['sparse'], tags: ['transformers'], sample: LONGFORMER },
+  { key: 'zaheer2020big', title: 'Big Bird: Transformers for Longer Sequences', authors: ['Manzil Zaheer', 'Guru Guruganesh', 'Avinava Dubey'], venue: 'NeurIPS 2020', year: 2020, status: 'reading', progress: 0.4, projects: ['sparse'], tags: ['transformers'] },
+  { key: 'dao2022flashattention', title: 'FlashAttention: Fast and Memory-Efficient Exact Attention with IO-Awareness', authors: ['Tri Dao', 'Daniel Y. Fu', 'Stefano Ermon', 'Atri Rudra', 'Christopher Re'], venue: 'NeurIPS 2022', year: 2022, status: 'finished', progress: 1, projects: ['sparse'], tags: ['methods', 'cite'] },
+  { key: 'kitaev2020reformer', title: 'Reformer: The Efficient Transformer', authors: ['Nikita Kitaev', 'Lukasz Kaiser', 'Anselm Levskaya'], venue: 'ICLR 2020', year: 2020, status: 'unread', progress: 0, projects: ['sparse'], tags: ['methods'] },
+  { key: 'child2019generating', title: 'Generating Long Sequences with Sparse Transformers', authors: ['Rewon Child', 'Scott Gray', 'Alec Radford', 'Ilya Sutskever'], venue: 'arXiv 2019', year: 2019, status: 'unread', progress: 0, projects: ['sparse'], tags: ['transformers'] },
+  { key: 'gu2023mamba', title: 'Mamba: Linear-Time Sequence Modeling with Selective State Spaces', authors: ['Albert Gu', 'Tri Dao'], venue: 'arXiv 2023', year: 2023, status: 'unread', progress: 0, projects: ['sparse'], tags: ['methods'] },
+  { key: 'ouyang2022training', title: 'Training language models to follow instructions with human feedback', authors: ['Long Ouyang', 'Jeff Wu', 'Xu Jiang'], venue: 'NeurIPS 2022', year: 2022, status: 'reading', progress: 0.3, projects: ['rlhf'], tags: ['cite'] },
+  { key: 'ho2020denoising', title: 'Denoising Diffusion Probabilistic Models', authors: ['Jonathan Ho', 'Ajay Jain', 'Pieter Abbeel'], venue: 'NeurIPS 2020', year: 2020, status: 'finished', progress: 1, projects: ['diffusion'], tags: ['methods'] },
+  { key: 'elhage2021mathematical', title: 'A Mathematical Framework for Transformer Circuits', authors: ['Nelson Elhage', 'Neel Nanda', 'Catherine Olsson'], venue: 'Transformer Circuits Thread 2021', year: 2021, status: 'unread', progress: 0, projects: ['interp'], tags: ['transformers'] }
+]
+
+const PROJECTS: Array<{ key: string } & Omit<Project, 'id'>> = [
+  { key: 'sparse', name: 'Sparse Attention Thesis', description: 'Efficient attention mechanisms for long-document understanding — literature for chapters 2 & 3.', color: 'blue' },
+  { key: 'rlhf', name: 'RLHF Reading Group', description: 'Weekly reading group on preference learning and alignment.', color: 'orange' },
+  { key: 'diffusion', name: 'Diffusion Models', description: 'Score-based and denoising generative models.', color: 'purple' },
+  { key: 'interp', name: 'Mechanistic Interp', description: 'Circuits, features and superposition.', color: 'green' },
+  { key: 'vision', name: 'Bio-inspired Vision', description: 'Retina-inspired encoders and event cameras.', color: 'pink' },
+  { key: 'cs229', name: 'Course — CS 229', description: 'Readings for the machine learning course.', color: 'orange' }
+]
+
+const TAGS: Array<{ key: string } & Omit<Tag, 'id'>> = [
+  { key: 'transformers', name: 'Transformers', color: 'blue' },
+  { key: 'cite', name: 'To cite', color: 'red' },
+  { key: 'methods', name: 'Methods', color: 'green' }
+]
+
+const SEED_HIGHLIGHTS: Array<{ paper: string; box: string; color: HighlightColor; comment: string; link?: string }> = [
+  { paper: 'vaswani2017attention', box: '0.0', color: 'yellow', comment: 'Cleanest framing I have found: attention is a soft dictionary lookup. Use this definition in the Chapter 2 intro.' },
+  { paper: 'vaswani2017attention', box: '1.1', color: 'green', comment: 'The speed argument is what FlashAttention later takes to its extreme.', link: 'dao2022flashattention' },
+  { paper: 'vaswani2017attention', box: '1.2', color: 'blue', comment: 'Scaling keeps the softmax out of its saturated region.', link: 'beltagy2020longformer' },
+  { paper: 'vaswani2017attention', box: '3.1', color: 'pink', comment: 'Quadratic cost: the motivating problem for the whole thesis.' }
+]
+
+const DRAFT_MAIN = String.raw`\documentclass[11pt]{report}
+\usepackage{amsmath, amssymb}
+\title{Efficient Attention for Long Documents}
+\author{Your Name}
+
+\begin{document}
+\maketitle
+
+\input{sections/introduction}
+\input{sections/background}
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}
+`
+
+const DRAFT_INTRO = String.raw`\chapter{Introduction}
+Long documents are where language models still struggle. This chapter motivates
+why efficient attention matters and previews the contributions of the thesis.
+`
+
+const DRAFT_BACKGROUND = String.raw`\chapter{Background}
+Transformer models scale poorly to long documents because self-attention costs
+grow quadratically with sequence length \cite{vaswani2017attention}.
+
+\section{Scaled dot-product attention}
+Given queries $Q$, keys $K$ and values $V$, attention is computed as
+\begin{equation}
+  \mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right) V
+\end{equation}
+where $d_k$ is the key dimension. Scaling by $\sqrt{d_k}$ keeps the softmax out of
+its saturated region.
+
+\section{Sparse attention patterns}
+Longformer \cite{beltagy2020longformer} replaces full attention with a sliding window
+of size $w$, so the cost becomes $\mathcal{O}(n \cdot w)$. FlashAttention
+\cite{dao2022flashattention} instead keeps attention exact and reduces memory traffic.
+`
+
+export async function createSeedLibrary(papersDir: string): Promise<Library> {
+  await mkdir(papersDir, { recursive: true })
+  const now = Date.now()
+  const projectIds = new Map(PROJECTS.map((p) => [p.key, newProjectId()]))
+  const tagIds = new Map(TAGS.map((t) => [t.key, newTagId()]))
+  const paperIds = new Map(PAPERS.map((p) => [p.key, newPaperId()]))
+  const lookup = <V>(map: Map<string, V>, key: string): V => {
+    const value = map.get(key)
+    if (value === undefined) throw new Error(`seed reference "${key}" is undefined`)
+    return value
+  }
+
+  const highlights: Highlight[] = []
+  const papers: Paper[] = []
+  for (const [index, seed] of PAPERS.entries()) {
+    const id = lookup(paperIds, seed.key)
+    let pdfFile: string | null = null
+    let pageCount = 0
+    let abstract = ''
+    if (seed.sample !== undefined) {
+      const rendered = await renderSamplePdf(seed.sample)
+      pdfFile = `${seed.key}.pdf`
+      pageCount = rendered.pageCount
+      abstract = seed.sample.abstract
+      await writeFile(join(papersDir, pdfFile), rendered.bytes)
+      for (const h of SEED_HIGHLIGHTS.filter((s) => s.paper === seed.key)) {
+        const box = rendered.boxes.find((b) => b.key === h.box)
+        if (box === undefined) continue
+        highlights.push({
+          id: newHighlightId(),
+          paperId: id,
+          page: box.page,
+          rects: box.rects,
+          text: box.text,
+          color: h.color,
+          comment: h.comment,
+          links: h.link === undefined ? [] : [lookup(paperIds, h.link)],
+          createdAt: now - index * 1000
+        })
+      }
+    }
+    papers.push({
+      id,
+      title: seed.title,
+      authors: seed.authors,
+      venue: seed.venue,
+      year: seed.year,
+      citeKey: seed.key,
+      abstract,
+      projectIds: seed.projects.map((k) => lookup(projectIds, k)),
+      tagIds: seed.tags.map((k) => lookup(tagIds, k)),
+      status: seed.status,
+      progress: seed.progress,
+      starred: index < 2,
+      pdfFile,
+      pageCount,
+      notes: index === 0 ? '## Core mechanism\nAttention is a differentiable dictionary lookup. Compare against the sliding-window view in Longformer.\n\n## Open questions\n- Does the scaling argument still hold for very long contexts?' : '',
+      addedAt: now - index * 86_400_000,
+      lastOpenedAt: seed.progress > 0 ? now - index * 3_600_000 : null
+    })
+  }
+
+  const draft: Draft = {
+    id: newDraftId(),
+    title: 'Thesis — Chapter 2',
+    template: 'thesis',
+    projectId: lookup(projectIds, 'sparse'),
+    files: [
+      { id: newDraftFileId(), path: 'main.tex', content: DRAFT_MAIN },
+      { id: newDraftFileId(), path: 'sections/introduction.tex', content: DRAFT_INTRO },
+      { id: newDraftFileId(), path: 'sections/background.tex', content: DRAFT_BACKGROUND }
+    ],
+    updatedAt: now
+  }
+
+  return {
+    version: 1,
+    projects: PROJECTS.map(({ key, ...rest }) => ({ ...rest, id: lookup(projectIds, key) })),
+    tags: TAGS.map(({ key, ...rest }) => ({ ...rest, id: lookup(tagIds, key) })),
+    papers,
+    highlights,
+    drafts: [draft],
+    settings: {
+      theme: 'light',
+      accent: 'blue',
+      readingFont: 'serif',
+      pageTint: 'white',
+      highlightLabels: { yellow: 'Key claim', green: 'Evidence', blue: 'Method', pink: 'Question', purple: 'To cite' },
+      storage: { kind: 'local' }
+    }
+  }
+}

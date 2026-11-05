@@ -1,0 +1,124 @@
+import { z } from 'zod'
+
+export const PaperId = z.string().min(1).brand<'PaperId'>()
+export const ProjectId = z.string().min(1).brand<'ProjectId'>()
+export const TagId = z.string().min(1).brand<'TagId'>()
+export const HighlightId = z.string().min(1).brand<'HighlightId'>()
+export const DraftId = z.string().min(1).brand<'DraftId'>()
+export const DraftFileId = z.string().min(1).brand<'DraftFileId'>()
+
+export type PaperId = z.infer<typeof PaperId>
+export type ProjectId = z.infer<typeof ProjectId>
+export type TagId = z.infer<typeof TagId>
+export type HighlightId = z.infer<typeof HighlightId>
+export type DraftId = z.infer<typeof DraftId>
+export type DraftFileId = z.infer<typeof DraftFileId>
+
+export const SWATCHES = ['blue', 'orange', 'purple', 'green', 'pink', 'teal', 'red', 'gray'] as const
+export const Swatch = z.enum(SWATCHES)
+export type Swatch = z.infer<typeof Swatch>
+
+export const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink', 'purple'] as const
+export const HighlightColor = z.enum(HIGHLIGHT_COLORS)
+export type HighlightColor = z.infer<typeof HighlightColor>
+
+export const ReadingStatus = z.enum(['unread', 'reading', 'finished'])
+export type ReadingStatus = z.infer<typeof ReadingStatus>
+
+export const Project = z.object({
+  id: ProjectId,
+  name: z.string(),
+  description: z.string(),
+  color: Swatch
+})
+export type Project = z.infer<typeof Project>
+
+export const Tag = z.object({ id: TagId, name: z.string(), color: Swatch })
+export type Tag = z.infer<typeof Tag>
+
+export const Paper = z.object({
+  id: PaperId,
+  title: z.string(),
+  authors: z.array(z.string()),
+  venue: z.string(),
+  year: z.number().int().nullable(),
+  citeKey: z.string(),
+  abstract: z.string(),
+  projectIds: z.array(ProjectId),
+  tagIds: z.array(TagId),
+  status: ReadingStatus,
+  progress: z.number().min(0).max(1),
+  starred: z.boolean(),
+  pdfFile: z.string().nullable(),
+  pageCount: z.number().int().nonnegative(),
+  notes: z.string(),
+  addedAt: z.number(),
+  lastOpenedAt: z.number().nullable()
+})
+export type Paper = z.infer<typeof Paper>
+
+export const Rect = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() })
+export type Rect = z.infer<typeof Rect>
+
+export const Highlight = z.object({
+  id: HighlightId,
+  paperId: PaperId,
+  page: z.number().int().positive(),
+  rects: z.array(Rect).min(1),
+  text: z.string(),
+  color: HighlightColor,
+  comment: z.string(),
+  links: z.array(PaperId),
+  createdAt: z.number()
+})
+export type Highlight = z.infer<typeof Highlight>
+
+export const DraftFile = z.object({ id: DraftFileId, path: z.string(), content: z.string() })
+export type DraftFile = z.infer<typeof DraftFile>
+
+export const Draft = z.object({
+  id: DraftId,
+  title: z.string(),
+  template: z.string(),
+  projectId: ProjectId.nullable(),
+  files: z.array(DraftFile).min(1),
+  updatedAt: z.number()
+})
+export type Draft = z.infer<typeof Draft>
+
+export const Theme = z.enum(['light', 'dark', 'system'])
+export const ReadingFont = z.enum(['serif', 'sans', 'mono'])
+export const PageTint = z.enum(['white', 'sepia', 'gray', 'night'])
+
+export const Settings = z.object({
+  theme: Theme,
+  accent: Swatch,
+  readingFont: ReadingFont,
+  pageTint: PageTint,
+  highlightLabels: z.record(HighlightColor, z.string()),
+  storage: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('local') }),
+    z.object({ kind: z.literal('drive'), account: z.string(), folder: z.string() })
+  ])
+})
+export type Settings = z.infer<typeof Settings>
+
+export const Library = z.object({
+  version: z.literal(1),
+  projects: z.array(Project),
+  tags: z.array(Tag),
+  papers: z.array(Paper),
+  highlights: z.array(Highlight),
+  drafts: z.array(Draft),
+  settings: Settings
+})
+export type Library = z.infer<typeof Library>
+
+export const ImportedPdf = z.object({
+  pdfFile: z.string(),
+  title: z.string(),
+  authors: z.array(z.string()),
+  pageCount: z.number().int().nonnegative(),
+  year: z.number().int().nullable()
+})
+export type ImportedPdf = z.infer<typeof ImportedPdf>

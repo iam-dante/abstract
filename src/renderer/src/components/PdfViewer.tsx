@@ -1,0 +1,192 @@
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react'
+import { TextLayer, type PDFDocumentProxy } from 'pdfjs-dist'
+import { clsx } from 'clsx'
+import type { Highlight, HighlightId, Rect } from '@shared/schema'
+import { hitTest, normalizeRects } from '@/lib/rects'
+
+export type PdfSelection = { page: number; rects: Rect[]; text: string; anchor: { x: number; y: number } }
+
+export type PdfViewerHandle = {
+  scrollToHighlight: (highlight: Highlight) => void
+  scrollToPage: (page: number) => void
+}
+
+type Props = {
+  doc: PDFDocumentProxy
+  scale: number
+  highlights: readonly Highlight[]
+  activeHighlight: HighlightId | null
+  onSelection: (selection: PdfSelection | null) => void
+  onHighlightClick: (id: HighlightId, anchor: { x: number; y: number }) => void
+  onScroll: (state: { page: number; progress: number }) => void
+}
+
+type Size = { width: number; height: number }
+
+export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({ doc, scale, highlights, activeHighlight, onSelection, onHighlightClick, onScroll }, ref) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const [sizes, setSizes] = useState<Size[]>([])
+
+  useEffect(() => {
+    let alive = true
+    void Promise.all(
+      Array.from({ length: doc.numPages }, (_, i) =>
+        doc.getPage(i + 1).then((page) => {
+          const vp = page.getViewport({ scale: 1 })
+          return { width: vp.width, height: vp.height }
+        })
+      )
+    ).then((all) => alive && setSizes(all))
+    return () => {
+      alive = false
+    }
+  }, [doc])
+
+  const pageElement = (page: number): HTMLElement | null => scroller.current?.querySelector<HTMLElement>(`[data-page="${page}"]`) ?? null
+
+  useImperativeHandle(ref, () => ({
+    scrollToHighlight(highlight) {
+      const el = pageElement(highlight.page)
+      const container = scroller.current
+      if (el === null || container === null) return
+      const top = el.offsetTop + (highlight.rects[0]?.y ?? 0) * el.offsetHeight - container.clientHeight / 3
+      container.scrollTo({ top, behavior: 'smooth' })
+    },
+    scrollToPage(page) {
+      const el = pageElement(page)
+      if (el !== null) scroller.current?.scrollTo({ top: el.offsetTop - 16, behavior: 'smooth' })
+    }
+  }))
+
+  const handleMouseUp = (event: React.MouseEvent): void => {
+    const selection = window.getSelection()
+    if (selection === null || selection.isCollapsed || selection.rangeCount === 0) {
+      const target = (event.target as HTMLElement).closest<HTMLElement>('[data-page]')
+      if (target === null) return
+      const box = target.getBoundingClientRect()
+      const x = (event.clientX - box.left) / box.width
+      const y = (event.clientY - box.top) / box.height
+      const page = Number(target.dataset.page)
+      const hit = highlights.find((h) => h.page === page && hitTest(h.rects, x, y))
+      if (hit !== undefined) onHighlightClick(hit.id, { x: event.clientX, y: event.clientY })
+      else onSelection(null)
+      return
+    }
+    const range = selection.getRangeAt(0)
+    const start = range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement
+    const pageEl = start?.closest<HTMLElement>('[data-page]')
+    if (pageEl === null || pageEl === undefined) return
+    const text = selection.toString().replace(/\s+/g, ' ').trim()
+    const rects = normalizeRects([...range.getClientRects()], pageEl.getBoundingClientRect())
+    if (text === '' || rects.length === 0) return
+    const last = range.getBoundingClientRect()
+    onSelection({ page: Number(pageEl.dataset.page), rects, text, anchor: { x: last.left + last.width / 2, y: last.top } })
+  }
+
+  const handleScroll = (): void => {
+    const el = scroller.current
+    if (el === null) return
+    const progress = el.scrollHeight <= el.clientHeight ? 1 : el.scrollTop / (el.scrollHeight - el.clientHeight)
+    const middle = el.scrollTop + el.clientHeight / 3
+    let page = 1
+    for (const child of el.querySelectorAll<HTMLElement>('[data-page]')) {
+      if (child.offsetTop <= middle) page = Number(child.dataset.page)
+    }
+    onScroll({ page, progress })
+  }
+
+  return (
+    <div ref={scroller} onMouseUp={handleMouseUp} onScroll={handleScroll} className="scroll-thin h-full overflow-auto bg-muted/60 dark:bg-app" data-testid="pdf-scroller">
+      <div className="flex flex-col items-center gap-5 px-8 py-6">
+        {sizes.map((size, i) => (
+          <PdfPage
+            key={i}
+            doc={doc}
+            pageNumber={i + 1}
+            size={size}
+            scale={scale}
+            highlights={highlights.filter((h) => h.page === i + 1)}
+            activeHighlight={activeHighlight}
+          />
+        ))}
+      </div>
+    </div>
+  )
+})
+
+function PdfPage({ doc, pageNumber, size, scale, highlights, activeHighlight }: { doc: PDFDocumentProxy; pageNumber: number; size: Size; scale: number; highlights: readonly Highlight[]; activeHighlight: HighlightId | null }): ReactNode {
+  const root = useRef<HTMLDivElement>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const textRef = useRef<HTMLDivElement>(null)
+  const [visible, setVisible] = useState(pageNumber <= 2)
+
+  useEffect(() => {
+    const el = root.current
+    if (el === null || visible) return
+    const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && setVisible(true), { rootMargin: '1200px 0px' })
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [visible])
+
+  useEffect(() => {
+    if (!visible) return
+    let cancelled = false
+    let cleanup = (): void => undefined
+    void doc.getPage(pageNumber).then(async (page) => {
+      if (cancelled || canvasRef.current === null || textRef.current === null) return
+      const viewport = page.getViewport({ scale })
+      const dpr = window.devicePixelRatio || 1
+      const canvas = canvasRef.current
+      canvas.width = Math.floor(viewport.width * dpr)
+      canvas.height = Math.floor(viewport.height * dpr)
+      canvas.style.width = `${viewport.width}px`
+      canvas.style.height = `${viewport.height}px`
+      const task = page.render({ canvas, viewport, transform: dpr === 1 ? undefined : [dpr, 0, 0, dpr, 0, 0] })
+      const container = textRef.current
+      container.replaceChildren()
+      const textLayer = new TextLayer({ textContentSource: page.streamTextContent(), container, viewport })
+      cleanup = () => {
+        task.cancel()
+        textLayer.cancel()
+      }
+      try {
+        await Promise.all([task.promise, textLayer.render()])
+        const end = document.createElement('div')
+        end.className = 'endOfContent'
+        container.append(end)
+      } catch {
+        return
+      }
+    })
+    return () => {
+      cancelled = true
+      cleanup()
+    }
+  }, [doc, pageNumber, scale, visible])
+
+  const width = size.width * scale
+  const height = size.height * scale
+  return (
+    <div
+      ref={root}
+      data-page={pageNumber}
+      className="pdf-page shrink-0"
+      style={{ width, height, ['--total-scale-factor' as string]: scale, ['--scale-round-x' as string]: '1px', ['--scale-round-y' as string]: '1px' }}
+    >
+      <canvas ref={canvasRef} className="absolute inset-0" />
+      <div className="pointer-events-none absolute inset-0">
+        {highlights.flatMap((h) =>
+          h.rects.map((r, i) => (
+            <div
+              key={`${h.id}-${i}`}
+              data-highlight={h.id}
+              className={clsx('hl', `hl-${h.color}`, activeHighlight === h.id && 'active')}
+              style={{ left: r.x * width, top: r.y * height, width: r.w * width, height: r.h * height }}
+            />
+          ))
+        )}
+      </div>
+      <div ref={textRef} className="textLayer" />
+    </div>
+  )
+}

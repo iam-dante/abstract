@@ -1,0 +1,132 @@
+import { useEffect, type ReactNode } from 'react'
+import { useStore } from '@/state/store'
+import { useApplyAppearance } from '@/lib/theme'
+import { pickAndImport } from '@/lib/importPdfs'
+import { Sidebar } from '@/components/Sidebar'
+import { AddPapersDialog } from '@/components/AddPapersDialog'
+import { SettingsDialog } from '@/components/SettingsDialog'
+import { ConnectDriveDialog } from '@/components/ConnectDriveDialog'
+import { LinkPaperDialog, SearchDialog } from '@/components/Palettes'
+import { LibraryView } from '@/views/LibraryView'
+import { ReaderView } from '@/views/ReaderView'
+import { DraftView } from '@/views/DraftView'
+import { NewDraftView } from '@/views/NewDraftView'
+import { HighlightsView } from '@/views/HighlightsView'
+import { GraphView } from '@/views/GraphView'
+
+export function App(): ReactNode {
+  const loaded = useStore((s) => s.library !== null)
+  const loadError = useStore((s) => s.loadError)
+  const load = useStore((s) => s.load)
+  useApplyAppearance()
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (!(e.metaKey || e.ctrlKey)) return
+      const { openDialog, back, dialog } = useStore.getState()
+      if (e.key === 'k') {
+        e.preventDefault()
+        openDialog({ kind: 'search' })
+      } else if (e.key === 'o') {
+        e.preventDefault()
+        void pickAndImport()
+      } else if (e.key === ',') {
+        e.preventDefault()
+        openDialog({ kind: 'settings', section: 'appearance' })
+      } else if (e.key === '[' && dialog.kind === 'none') {
+        e.preventDefault()
+        back()
+      }
+    }
+    const preventFileNavigation = (e: DragEvent): void => e.preventDefault()
+    window.addEventListener('keydown', onKey)
+    window.addEventListener('dragover', preventFileNavigation)
+    window.addEventListener('drop', preventFileNavigation)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('dragover', preventFileNavigation)
+      window.removeEventListener('drop', preventFileNavigation)
+    }
+  }, [])
+
+  if (loadError !== null) {
+    return (
+      <div className="flex h-full items-center justify-center p-10 text-center">
+        <div>
+          <h1 className="text-[16px] font-semibold">Pyra could not open your library</h1>
+          <p className="mt-2 max-w-md text-[13px] text-fg-muted">{loadError}</p>
+        </div>
+      </div>
+    )
+  }
+  if (!loaded) return <div className="drag flex h-full items-center justify-center text-[13px] text-fg-subtle">Opening library…</div>
+
+  return (
+    <div className="flex h-full">
+      <Sidebar />
+      <main className="flex min-w-0 flex-1">
+        <Route />
+      </main>
+      <Dialogs />
+      <Toast />
+    </div>
+  )
+}
+
+function Route(): ReactNode {
+  const route = useStore((s) => s.route)
+  switch (route.kind) {
+    case 'library':
+      return <LibraryView scope={route.scope} />
+    case 'reader':
+      return <ReaderView paperId={route.paperId} focus={route.focus} />
+    case 'draft':
+      return <DraftView draftId={route.draftId} />
+    case 'newDraft':
+      return <NewDraftView />
+    case 'highlights':
+      return <HighlightsView />
+    case 'graph':
+      return <GraphView />
+    default: {
+      const exhaustive: never = route
+      return exhaustive
+    }
+  }
+}
+
+function Dialogs(): ReactNode {
+  const dialog = useStore((s) => s.dialog)
+  switch (dialog.kind) {
+    case 'none':
+      return null
+    case 'addPapers':
+      return <AddPapersDialog key={dialog.files.length} files={dialog.files} />
+    case 'settings':
+      return <SettingsDialog section={dialog.section} />
+    case 'connectDrive':
+      return <ConnectDriveDialog />
+    case 'linkPaper':
+      return <LinkPaperDialog highlightId={dialog.highlightId} />
+    case 'search':
+      return <SearchDialog />
+    default: {
+      const exhaustive: never = dialog
+      return exhaustive
+    }
+  }
+}
+
+function Toast(): ReactNode {
+  const toast = useStore((s) => s.toast)
+  if (toast === null) return null
+  return (
+    <div key={toast.id} role="status" className="pop-in fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-lg bg-neutral-900 px-3.5 py-2 text-[12px] text-white shadow-xl dark:bg-neutral-100 dark:text-neutral-900">
+      {toast.text}
+    </div>
+  )
+}
