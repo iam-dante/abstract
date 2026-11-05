@@ -5,6 +5,7 @@ import type { ProjectId } from '@shared/schema'
 import { TEMPLATES, TEMPLATE_IDS, type TemplateId } from '@/lib/templates'
 import { timeAgo } from '@/lib/time'
 import { useLibrary, useStore } from '@/state/store'
+import { TopBar } from '@/components/TopBar'
 import { Button, inputClass } from '@/components/ui'
 
 function TemplatePreview({ id }: { id: TemplateId }): ReactNode {
@@ -49,9 +50,9 @@ export function NewDraftView(): ReactNode {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col">
-      <header className="drag h-[52px] shrink-0" />
+      <TopBar />
       <div className="scroll-thin flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1080px] px-12 pb-10">
+        <div className="mx-auto max-w-[1080px] px-12 pt-6 pb-10">
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <PenLine size={22} />
           </div>

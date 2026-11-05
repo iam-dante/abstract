@@ -3,6 +3,7 @@ import { clsx } from 'clsx'
 import { Highlighter, Link2 } from 'lucide-react'
 import { HIGHLIGHT_COLORS, type HighlightColor } from '@shared/schema'
 import { HIGHLIGHT_HEX } from '@/lib/colors'
+import { TopBar } from '@/components/TopBar'
 import { useLibrary, useStore } from '@/state/store'
 
 export function HighlightsView(): ReactNode {
@@ -14,9 +15,9 @@ export function HighlightsView(): ReactNode {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col">
-      <header className="drag h-[52px] shrink-0" />
+      <TopBar />
       <div className="scroll-thin flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[820px] px-12 pb-16">
+        <div className="mx-auto max-w-[820px] px-12 pt-6 pb-16">
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <Highlighter size={22} />
           </div>

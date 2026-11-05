@@ -23,7 +23,7 @@ function createWindow(): BrowserWindow {
     show: false,
     title: 'Pyra',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: { x: 16, y: 16 },
+    trafficLightPosition: { x: 18, y: 18 },
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b1b1d' : '#ffffff',
     webPreferences: {
       preload: join(here, '../preload/index.cjs'),

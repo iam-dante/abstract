@@ -8,6 +8,7 @@ import { loadPdf } from '@/lib/pdf'
 import { useLibrary, useStore } from '@/state/store'
 import { PdfViewer, type PdfSelection, type PdfViewerHandle } from '@/components/PdfViewer'
 import { NotesPanel } from '@/components/NotesPanel'
+import { TopBar } from '@/components/TopBar'
 import { Button, IconButton } from '@/components/ui'
 
 type Popover = { kind: 'selection'; selection: PdfSelection } | { kind: 'highlight'; id: HighlightId; anchor: { x: number; y: number } } | null
@@ -124,7 +125,7 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
   return (
     <div className="flex h-full min-w-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="drag flex h-[52px] shrink-0 items-center justify-between border-b border-line px-3">
+        <TopBar className="justify-between px-3">
           <div className="no-drag flex min-w-0 items-center gap-1 text-[13px] text-fg-muted">
             <IconButton label="Back" onClick={back}>
               <ChevronLeft size={16} />
@@ -155,7 +156,7 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
               <PanelRight size={15} />
             </IconButton>
           </div>
-        </header>
+        </TopBar>
 
         <div className="relative min-h-0 flex-1">
           {paper.pdfFile === null ? (

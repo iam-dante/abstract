@@ -22,6 +22,7 @@ import type { Swatch } from '@shared/schema'
 import { SWATCHES } from '@shared/schema'
 import { SWATCH_HEX } from '@/lib/colors'
 import { useLibrary, useStore, type Route } from '@/state/store'
+import { TopBar } from '@/components/TopBar'
 import { Kbd } from './ui'
 
 function Item({
@@ -98,18 +99,16 @@ export function Sidebar(): ReactNode {
 
   return (
     <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-line bg-sidebar">
-      <div className={clsx('drag flex h-[52px] shrink-0 items-end px-3 pb-1', window.pyra.platform === 'darwin' && 'pl-3')}>
-        <div className="flex w-full items-center justify-between">
-          <div className="no-drag flex items-center gap-2 rounded-md px-1 py-1">
-            <span className="flex h-5 w-5 items-center justify-center rounded-[5px] bg-accent text-[11px] font-bold text-white">P</span>
-            <span className="text-[13px] font-semibold">Pyra</span>
-            <ChevronDown size={13} className="text-fg-subtle" />
-          </div>
-          <button type="button" aria-label="New draft" title="New draft" className="no-drag rounded-md p-1 text-fg-muted hover:bg-hover" onClick={() => navigate({ kind: 'newDraft' })}>
-            <SquarePen size={15} />
-          </button>
+      <TopBar className={clsx('justify-between pr-2', window.pyra.platform === 'darwin' ? 'pl-[78px]' : 'pl-3')}>
+        <div className="no-drag flex min-w-0 items-center gap-2 rounded-md px-1 py-1">
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-accent text-[11px] font-bold text-white">P</span>
+          <span className="truncate text-[13px] font-semibold">Pyra</span>
+          <ChevronDown size={13} className="shrink-0 text-fg-subtle" />
         </div>
-      </div>
+        <button type="button" aria-label="New draft" title="New draft" className="no-drag rounded-md p-1 text-fg-muted hover:bg-hover" onClick={() => navigate({ kind: 'newDraft' })}>
+          <SquarePen size={15} />
+        </button>
+      </TopBar>
 
       <nav className="scroll-thin flex-1 overflow-y-auto px-2 pt-2 pb-3">
         <Item icon={<Search size={15} />} label="Search" onClick={() => openDialog({ kind: 'search' })} trailing={<Kbd>⌘K</Kbd>} />

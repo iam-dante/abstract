@@ -28,6 +28,7 @@ import { pdfThumbnail } from '@/lib/pdf'
 import { timeAgo } from '@/lib/time'
 import { importDroppedFiles, pickAndImport } from '@/lib/importPdfs'
 import { useLibrary, useStore } from '@/state/store'
+import { TopBar } from '@/components/TopBar'
 import { Button, Chip, IconButton, NeutralChip, Progress } from '@/components/ui'
 
 type Heading = { icon: ReactNode; title: string; description: string; crumb: string }
@@ -106,7 +107,7 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
         void importDroppedFiles([...e.dataTransfer.files])
       }}
     >
-      <header className="drag flex h-[52px] shrink-0 items-center justify-between px-4">
+      <TopBar className="justify-between px-4">
         <div className="no-drag flex items-center gap-1 text-[13px] text-fg-muted">
           <IconButton label="Back" onClick={back}>
             <ChevronLeft size={16} />
@@ -128,7 +129,7 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
             <MoreHorizontal size={15} />
           </IconButton>
         </div>
-      </header>
+      </TopBar>
 
       <div className="scroll-thin flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[1080px] px-12 pt-6 pb-16">

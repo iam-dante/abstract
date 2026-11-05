@@ -13,6 +13,7 @@ import { renderLatexPreview } from '@/lib/latex'
 import { useResolvedTheme } from '@/lib/theme'
 import { useLibrary, useStore } from '@/state/store'
 import { EquationBuilder } from '@/components/EquationBuilder'
+import { TopBar } from '@/components/TopBar'
 import { Button, IconButton } from '@/components/ui'
 
 export function DraftView({ draftId }: { draftId: DraftId }): ReactNode {
@@ -122,7 +123,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
   return (
     <div className="flex h-full min-w-0 flex-1">
       <aside className="flex w-[220px] shrink-0 flex-col border-r border-line bg-sidebar/60">
-        <div className="drag flex h-[52px] shrink-0 items-center gap-1 px-2">
+        <TopBar className="gap-1 px-2">
           <IconButton label="Back" className="no-drag" onClick={back}>
             <ChevronLeft size={16} />
           </IconButton>
@@ -130,7 +131,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
             <div className="truncate text-[13px] font-semibold">{draft.title}</div>
             <div className="text-[11px] text-fg-subtle">{draft.files.length} files · LaTeX</div>
           </div>
-        </div>
+        </TopBar>
         <div className="scroll-thin flex-1 overflow-y-auto px-2 pb-3">
           <div className="mt-2 mb-1 flex items-center justify-between px-2 text-[11px] font-medium text-fg-subtle">
             Files
@@ -206,7 +207,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="drag flex h-[52px] shrink-0 items-center justify-between border-b border-line px-3">
+        <TopBar className="justify-between px-3">
           <div className="no-drag flex items-center gap-0.5">
             <IconButton label="Bold" onClick={() => insert('bold', ['\\textbf{', '}'])}>
               <Bold size={14} />
@@ -229,7 +230,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
               <Download size={13} /> Export .tex
             </Button>
           </div>
-        </header>
+        </TopBar>
         <div className="flex min-h-0 flex-1">
           <div className="min-w-0 flex-1 border-r border-line" data-testid="latex-editor">
             {file !== undefined && (

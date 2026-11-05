@@ -1,6 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { Network } from 'lucide-react'
 import { SWATCH_HEX } from '@/lib/colors'
+import { TopBar } from '@/components/TopBar'
 import { useLibrary, useStore } from '@/state/store'
 
 export function GraphView(): ReactNode {
@@ -32,8 +33,8 @@ export function GraphView(): ReactNode {
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col">
-      <header className="drag h-[52px] shrink-0" />
-      <div className="px-12">
+      <TopBar />
+      <div className="px-12 pt-6">
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
           <Network size={22} />
         </div>

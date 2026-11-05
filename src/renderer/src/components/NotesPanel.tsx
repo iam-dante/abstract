@@ -7,6 +7,7 @@ import { ReadingStatus, type Highlight, type Paper, type PaperId } from '@shared
 import { HIGHLIGHT_HEX } from '@/lib/colors'
 import { parseNotes } from '@/lib/notes'
 import { useLibrary, useStore } from '@/state/store'
+import { TopBar } from '@/components/TopBar'
 import { Chip, IconButton, NeutralChip } from './ui'
 
 type Tab = 'notes' | 'highlights' | 'links' | 'outline'
@@ -39,7 +40,7 @@ export function NotesPanel({ paper, highlights, active, onSelectHighlight, onJum
 
   return (
     <aside className="relative flex h-full w-[440px] shrink-0 flex-col border-l border-line bg-app" data-testid="notes-panel">
-      <div className="drag flex h-[52px] shrink-0 items-center gap-1 border-b border-line px-3">
+      <TopBar className="gap-1 px-3">
         {tabs.map((t) => (
           <button
             key={t.id}
@@ -51,7 +52,7 @@ export function NotesPanel({ paper, highlights, active, onSelectHighlight, onJum
             {t.count !== undefined && <span className="text-[11px] text-fg-subtle">{t.count}</span>}
           </button>
         ))}
-      </div>
+      </TopBar>
       <div className="scroll-thin flex-1 overflow-y-auto px-6 pt-5 pb-10">
         {tab === 'notes' && <NotesTab paper={paper} highlights={highlights} active={active} onSelectHighlight={onSelectHighlight} onPeek={openPeek} />}
         {tab === 'highlights' && <HighlightsTab highlights={highlights} active={active} onSelectHighlight={onSelectHighlight} onPeek={openPeek} />}
