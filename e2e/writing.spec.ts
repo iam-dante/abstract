@@ -74,11 +74,41 @@ test('first-time users start from the Getting started tutorial', async () => {
   await page.getByRole('button', { name: 'Create draft' }).click()
   await expect(preview()).toContainText('Sparse attention notes')
   await expect(preview()).toContainText('1 Writing text')
-  await expect(preview().locator('.tex-table td', { hasText: '84.9' })).toBeVisible()
+  await expect(preview().locator('.tex-table td', { hasText: '84.9' }).first()).toBeVisible()
   await expect(preview()).toContainText('Table 1: A small table made with booktabs.')
   await expect(preview()).toContainText('Equation (1)')
-  await expect(preview().locator('.tex-abstract')).toBeVisible()
-  await expect(preview().locator('.tex-fn')).toHaveText('1')
+  await expect(preview().locator('.tex-abstract').first()).toBeVisible()
+  await expect(preview().locator('.tex-fn').first()).toHaveText('1')
+})
+
+test('the live preview is laid out on pages, and the editor shows where each page starts', async () => {
+  await expect(page.getByTestId('page-count')).toHaveText('/ 2')
+  await expect(page.getByTestId('preview-page')).toHaveCount(2)
+  await expect(page.locator('.paper-folio').nth(1)).toHaveText('2')
+  await page.locator('.cm-content').click()
+  await page.keyboard.press(`${mod}+End`)
+  await expect(page.locator('.cm-page-break[data-page="2"]')).toHaveText('Page 2')
+  await expect(page.locator('.cm-page-break[data-page="2"] + .cm-line')).toHaveText('\\section{Figures and tables}')
+  await expect(page.getByTestId('cursor-page')).toHaveText('Page 2 of 2')
+
+  // Double-click in the preview jumps to that line in the editor.
+  await preview().locator('[data-page="1"] .tex-paper p', { hasText: 'Type @ followed' }).first().dblclick({ position: { x: 60, y: 4 } })
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() ?? '')).toContain('Type @ followed by an author')
+  await expect(page.getByTestId('cursor-page')).toHaveText('Page 1 of 2')
+
+  // Typing \begin{name} and Enter adds the matching \end.
+  await page.keyboard.press('End')
+  await page.keyboard.press('Escape')
+  await page.keyboard.type('\n\\begin{quote')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('A quoted line.')
+  await expect.poll(editorText).toContain('\\begin{quote}\n  A quoted line.\n\\end{quote}')
+  await expect(preview().locator('blockquote').first()).toContainText('A quoted line.')
+  for (let i = 0; i < 10 && (await editorText()).includes('quote'); i++) await page.keyboard.press(`${mod}+z`)
+  await expect.poll(editorText).not.toContain('\\begin{quote}')
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: join(shots, '25-pages.png') })
 })
 
 test('adding an image writes a figure and shows it in the live preview', async () => {
@@ -87,7 +117,7 @@ test('adding an image writes a figure and shows it in the live preview', async (
   await page.getByRole('button', { name: 'Image', exact: true }).click()
   await expect(page.getByTestId('draft-images')).toContainText('loss-curve.png')
   await expect.poll(editorText).toContain('\\includegraphics[width=0.8\\linewidth]{figures/loss-curve.png}')
-  const img = preview().locator('img.tex-img')
+  const img = preview().locator('img.tex-img').first()
   await expect(img).toBeVisible()
   await expect.poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBe(320)
   await expect(preview()).toContainText('Figure 1: Describe the figure.')
@@ -122,6 +152,14 @@ test('compiling builds the real PDF with the installed engine', async () => {
   await expect.poll(() => pdf.evaluate((c) => (c as HTMLCanvasElement).width), { timeout: 20_000 }).toBeGreaterThan(400)
   await page.waitForTimeout(800)
   await page.screenshot({ path: join(shots, '22-compiled-pdf.png') })
+
+  // SyncTeX: double-click in the PDF jumps to the source line, and the cursor's page is read from the PDF.
+  const first = page.getByTestId('compiled-pdf').locator('[data-page="1"]')
+  const box = await first.boundingBox()
+  await first.dblclick({ position: { x: (box?.width ?? 0) * 0.3, y: (box?.height ?? 0) * 0.44 } })
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() ?? '')).toMatch(/\\section\{Writing text\}|Paragraphs are separated/)
+  await expect(page.getByTestId('editor-status')).toContainText('Page breaks from the compiled PDF')
+  await expect(page.getByTestId('cursor-page')).toHaveText(/Page 1 of \d/)
 })
 
 test('a TeX error becomes a plain-English problem that jumps to the line', async () => {

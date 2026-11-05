@@ -1,10 +1,12 @@
 import { execFile, spawn } from 'node:child_process'
-import { access, copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { access, copyFile, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises'
 import { constants } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, delimiter, dirname, extname, join, relative, resolve } from 'node:path'
 import { promisify } from 'node:util'
+import { gunzipSync } from 'node:zlib'
 import { parseCompileOutput, type CompileResult, type EngineInfo } from '@shared/compile'
+import { parseSynctex, type SyncData } from '@shared/synctex'
 import type { Draft, DraftAsset } from '@shared/schema'
 
 const run = promisify(execFile)
@@ -42,10 +44,27 @@ export function safeRelative(root: string, path: string): string {
   return full
 }
 
+async function readSynctex(path: string, src: string): Promise<SyncData | null> {
+  try {
+    const text = gunzipSync(await readFile(path)).toString('utf8')
+    // The engine may write the real path of a folder reached through a symlink (/var is /private/var on macOS).
+    const roots = [...new Set([resolve(src), await realpath(src).catch(() => resolve(src))])]
+    return parseSynctex(text, (raw) => {
+      for (const root of roots) {
+        const rel = relative(root, resolve(root, raw))
+        if (rel !== '' && !rel.startsWith('..')) return rel.split('\\').join('/')
+      }
+      return null
+    })
+  } catch {
+    return null
+  }
+}
+
 export function createLatexService(dataRoot: string) {
   let engine: Promise<EngineInfo> | null = null
   const running = new Map<string, Promise<CompileResult>>()
-  const pending = new Map<string, { draft: Draft; bib: string; resolve: (r: CompileResult) => void }>()
+  const pending = new Map<string, { draft: Draft; bib: string; resolve: (r: CompileResult) => void; reject: (error: unknown) => void }>()
 
   const draftDir = (id: string): string => join(dataRoot, 'drafts', id)
   const buildDir = (id: string): string => join(dataRoot, 'builds', id)
@@ -99,19 +118,21 @@ export function createLatexService(dataRoot: string) {
       const from = safeRelative(draftDir(draft.id), asset.path)
       const to = safeRelative(src, asset.path)
       await mkdir(dirname(to), { recursive: true })
-      await copyFile(from, to).catch(() => undefined)
+      await copyFile(from, to)
     }
 
     const main = mainFile(draft)
     const pdfName = `${basename(main, extname(main))}.pdf`
+    const stem = basename(main, extname(main))
     await rm(join(out, pdfName), { force: true })
+    await rm(join(out, `${stem}.synctex.gz`), { force: true })
     const args =
       info.name === 'tectonic'
-        ? ['-X', 'compile', main, '--keep-logs', '--outdir', out]
-        : ['-pdf', '-interaction=nonstopmode', '-file-line-error', '-halt-on-error', `-outdir=${out}`, main]
+        ? ['-X', 'compile', main, '--keep-logs', '--synctex', '--outdir', out]
+        : ['-pdf', '-interaction=nonstopmode', '-file-line-error', '-halt-on-error', '-synctex=1', `-outdir=${out}`, main]
     const env = { ...process.env, PATH: [dirname(info.path), '/Library/TeX/texbin', process.env.PATH ?? ''].join(delimiter) }
 
-    const output = await new Promise<string>((done) => {
+    const processResult = await new Promise<{ output: string; code: number | null; signal: NodeJS.Signals | null }>((done) => {
       let text = ''
       const child = spawn(info.path, args, { cwd: src, env })
       const timer = setTimeout(() => {
@@ -122,20 +143,25 @@ export function createLatexService(dataRoot: string) {
       child.stderr.on('data', (d: Buffer) => (text += d.toString()))
       child.on('error', (e) => {
         clearTimeout(timer)
-        done(`${text}\nerror: ${e.message}`)
+        done({ output: `${text}\nerror: ${e.message}`, code: null, signal: null })
       })
-      child.on('close', () => {
+      child.on('close', (code, signal) => {
         clearTimeout(timer)
-        done(text)
+        done({ output: text, code, signal })
       })
     })
 
     const log = await readFile(join(out, `${basename(main, extname(main))}.log`), 'utf8').catch(() => '')
-    const issues = parseCompileOutput(`${output}\n${info.name === 'latexmk' ? log : ''}\n${log.split('\n').filter((l) => /Warning:/.test(l)).join('\n')}`)
+    const output = `${processResult.output}\n${log}`.trim()
+    const issues = parseCompileOutput(output)
     const durationMs = Date.now() - started
+    if (processResult.code !== 0 || issues.some((i) => i.severity === 'error')) {
+      if (!issues.some((i) => i.severity === 'error')) issues.unshift({ severity: 'error', file: null, line: null, message: processResult.signal === null ? `LaTeX exited with code ${processResult.code ?? 'unknown'}.` : `LaTeX was stopped (${processResult.signal}).`, hint: 'Open the full log below for details.' })
+      return { kind: 'failed', issues, log: output, durationMs, engine: info.name }
+    }
     try {
       const pdf = new Uint8Array(await readFile(join(out, pdfName)))
-      return { kind: 'ok', pdf, issues, log: output, durationMs, engine: info.name }
+      return { kind: 'ok', pdf, issues, log: output, durationMs, engine: info.name, synctex: await readSynctex(join(out, `${stem}.synctex.gz`), src) }
     } catch {
       if (!issues.some((i) => i.severity === 'error')) issues.unshift({ severity: 'error', file: null, line: null, message: 'No PDF was produced.', hint: 'Open the full log below to see what the engine reported.' })
       return { kind: 'failed', issues, log: output, durationMs, engine: info.name }
@@ -153,9 +179,9 @@ export function createLatexService(dataRoot: string) {
     compile(draft: Draft, bib: string): Promise<CompileResult> {
       const active = running.get(draft.id)
       if (active !== undefined) {
-        return new Promise((resolveResult) => {
+        return new Promise((resolveResult, reject) => {
           pending.get(draft.id)?.resolve({ kind: 'failed', issues: [], log: 'superseded', durationMs: 0, engine: 'tectonic' })
-          pending.set(draft.id, { draft, bib, resolve: resolveResult })
+          pending.set(draft.id, { draft, bib, resolve: resolveResult, reject })
         })
       }
       const job = compileNow(draft, bib).finally(() => {
@@ -163,7 +189,7 @@ export function createLatexService(dataRoot: string) {
         const next = pending.get(draft.id)
         if (next !== undefined) {
           pending.delete(draft.id)
-          void this.compile(next.draft, next.bib).then(next.resolve)
+          void this.compile(next.draft, next.bib).then(next.resolve, next.reject)
         }
       })
       running.set(draft.id, job)

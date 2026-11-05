@@ -15,7 +15,8 @@ This page explains the structure of the app and the reasons behind the main choi
 | PDF rendering | pdf.js 6 (`pdfjs-dist`) | Canvas rendering plus a real text layer, so selection works. |
 | PDF metadata and demo PDFs | pdf-lib | Reads title, author and page count. Generates the sample papers. |
 | LaTeX editor | CodeMirror 6 through `@uiw/react-codemirror` | Fast editor with the `stex` mode and a custom completion source. |
-| Math | KaTeX | Fast, synchronous rendering for the preview and the equation builder. |
+| Math | KaTeX | Fast, synchronous rendering for the preview and the equation builder. Its Computer Modern fonts set the preview's text. |
+| Source to PDF mapping | SyncTeX (written by Tectonic or latexmk) | The same data Overleaf uses to jump between the editor and the PDF. |
 | Icons | lucide-react | Matches the line icons in the design. |
 | Tests | Vitest and Playwright | Unit tests for pure logic. Playwright drives the real Electron build. |
 
@@ -94,36 +95,68 @@ Reading progress updates when you scroll. A paper becomes **Finished** at 98 % s
 
 ## Writing and compiling
 
-The writing view (`src/renderer/src/views/DraftView.tsx`) has an editor, a live preview, a compiled PDF, a Problems list and a Guide.
+The writing view (`src/renderer/src/views/DraftView.tsx`) has an editor, a live preview laid out on pages, a compiled PDF, a Problems list and a Guide. Overleaf's [public dependencies](https://github.com/overleaf/overleaf/blob/main/package.json) include CodeMirror 6 and PDF.js. Its [source navigation](https://docs.overleaf.com/navigating-in-the-editor/working-with-the-pdf-viewer/moving-between-the-editor-and-pdf) uses SyncTeX. Pyra uses these same tools with a local compiler.
+
+Overleaf [compiles through latexmk](https://docs.overleaf.com/managing-projects-and-files/the-latexmkrc-file), with [TeX Live and a choice of compilers](https://docs.overleaf.com/getting-started/recompiling-your-project/selecting-a-tex-live-version-and-latex-compiler). Pyra supports local Tectonic or latexmk. It does not bundle Overleaf's servers, compiler selection, or its TeX Live installations. Existing dependencies cover the editor and viewer, so this workflow needs no additional npm package.
 
 ### Live preview
 
 `src/renderer/src/lib/latex.ts` turns a draft into HTML without a TeX engine, so it can run on every keystroke.
 
-1. It resolves `\input` and `\include` against the draft's files, up to eight levels deep.
-2. It protects verbatim blocks, then numbers headings, equations, figures, tables and theorems in a single pass in document order. Equation and figure numbers therefore follow the chapter, for example `(2.1)`.
-3. Commands are parsed with a brace-matching reader (`readGroup`, `replaceCommand`), so nested arguments such as `\textbf{a \emph{b}}` work.
-4. It renders twice. The first pass collects `\label` values, and the second resolves `\ref` and `\eqref`, so references written before their label still work.
-5. `\includegraphics` paths become `pyra-asset://<draft>/<path>` URLs. The main process serves them from the draft folder through a privileged custom protocol that refuses paths outside that folder.
-6. Everything not produced by Pyra is escaped before it reaches the page.
+1. It resolves `\input` and `\include` against the draft's files, up to eight levels deep. `./` paths work, and `\include` starts and ends on a new page, as in LaTeX.
+2. It protects verbatim blocks, then numbers headings, equations, figures, tables and theorems in a single pass in document order. Equation and figure numbers therefore follow the chapter, for example `(2.1)`. Each row of `align` and `gather` gets its own number unless it has `\nonumber`, and `\tag` sets a number by hand. After `\appendix`, sections are lettered.
+3. A `\label` names the most recent numbered item, as `\refstepcounter` does. `\section{Intro}\label{sec:intro}` therefore works.
+4. Commands are parsed with a brace-matching reader (`readGroup`, `replaceCommand`), so nested arguments such as `\textbf{a \emph{b}}` work. Citations accept natbib (`\citep`, `\citet`, `\citeauthor`) and biblatex (`\autocite`, `\textcite`) forms with their notes.
+5. It renders twice. The first pass collects `\label` values, and the second resolves `\ref` and `\eqref`, so references written before their label still work.
+6. With `sourceMap`, `markLines` puts a mark at the start of every top-level source line (outside braces, math, tables and verbatim). Marks come out as empty `<span class="src-mark" data-src>` elements, and `marks[id]` gives the file and line.
+7. `pageSetup` reads the paper size, font size, `twocolumn` and the `geometry` package from the preamble, and computes the text block the way `size10.clo`, `size11.clo` and `size12.clo` do.
+8. `\includegraphics` paths become `pyra-asset://<draft>/<path>` URLs. The main process serves them from the draft folder through a privileged custom protocol that refuses paths outside that folder.
+9. Everything not produced by Pyra is escaped before it reaches the page.
+
+### Pages
+
+`src/renderer/src/components/PagedPreview.tsx` lays the HTML out on real pages. The document flows through CSS columns that are exactly as wide and tall as the text block, one column per page (two for `twocolumn`). The browser breaks paragraphs, keeps headings with the next line, and moves to a new column at `\newpage`. Each page is a sheet of the real paper size that shows its slice of the flow through a clipped window, with the page number in the footer. Only sheets near the viewport are filled in.
+
+`usePageLayout` measures the same flow off-screen and reports the page count and the page of every source mark. The preview uses KaTeX's Computer Modern fonts and estimates the paper's geometry. Browser layout does not reproduce TeX's line breaking, floats, or package behavior, so these boundaries are labelled as estimates. "PDF from live preview" prints these sheets at the document's paper size.
 
 ### Real compile
 
 `src/main/latex.ts` finds an engine in `PATH` and in common install locations (Homebrew, Cargo, `/Library/TeX/texbin`). It prefers Tectonic and falls back to `latexmk`. For each compile it:
 
 1. Writes the draft's text files, a generated `references.bib` and the draft's images into `builds/<draft>/src`.
-2. Runs the engine with a 3-minute limit. Only one compile runs per draft. A newer request replaces any queued one.
-3. Returns the PDF bytes, or the issues. `src/shared/compile.ts` parses Tectonic and `latexmk` output into `{ file, line, message, hint }`. A table of common TeX errors maps each to a plain-English hint.
+2. Runs the engine with SyncTeX on (`--synctex` or `-synctex=1`) and a 3-minute limit. Only one compile runs per draft. A newer request replaces any queued one.
+3. Returns the PDF bytes and the parsed SyncTeX data, or the issues. `src/shared/compile.ts` parses Tectonic and `latexmk` output into `{ file, line, message, hint }`. A table of common TeX errors maps each to a plain-English hint.
 
-The renderer shows the PDF with pdf.js (`src/renderer/src/components/PdfPreview.tsx`). Each page renders off-screen and swaps in when done, so a recompile does not flash or lose your scroll position.
+The service checks the process exit status and the full TeX log before accepting a PDF. A partial PDF from a failed compile is not a successful result. Missing assets fail the request rather than disappearing from the build. Every queued request settles even if preparing its files fails.
+
+The renderer records the files, assets, and generated bibliography submitted with each compile. Edits mark the previous PDF as out of date and disable its source mappings until a matching PDF is available. Auto compile waits two seconds after the last change to any of those inputs. Request numbers prevent an older compile response from replacing a newer response.
+
+The renderer shows the PDF with pdf.js (`src/renderer/src/components/PdfPreview.tsx`). Each page renders off-screen and swaps in when done, so a recompile does not flash or lose your scroll position. Both viewers have a page box, zoom and fit-to-width.
+
+### Moving between source and output
+
+`src/shared/synctex.ts` parses the `.synctex.gz` file into records of page, file, line and position in PDF points. Page-level boxes are skipped, because they carry the line where TeX shipped the page out.
+
+| Action | Live preview | Compiled PDF |
+| --- | --- | --- |
+| Double-click the output | The nearest source mark before the clicked text | `sourceAt`: the record nearest the click |
+| Show cursor position (target button) | The mark for the cursor's line, flashed | `pdfSpotFor`: the first record at or after the line |
+| Page dividers in the editor | First mark on each page | `pageStarts`: lowest new line on each page |
+
+The editor draws a "Page N" divider above the line where each page begins (`pageBreakField` in `latexEditor.ts`). Included files retain the paper's page numbers. The dividers use SyncTeX on the PDF tab when its source matches the editor. Otherwise, they use the estimated live layout. The status bar under the editor shows the cursor's line, column, page, and the origin of the boundaries. The page-number input preserves text while focused so scroll events cannot replace a number being typed.
 
 ### Editor help
 
 `src/renderer/src/lib/latexEditor.ts` adds CodeMirror extensions:
 
-- **Completion.** Commands as snippets, environments that insert their `\end`, `\ref{` labels, `\includegraphics{` images, and `@` or `\cite{` paper search.
-- **Lint.** `findProblems` checks braces, `\begin` and `\end` pairs, cite keys, labels and image paths. Compiler errors for the open file appear as diagnostics on their lines.
-- **Keys.** `⌘B`, `⌘I`, `⌘/`, `⌘E`, and `⌘S` or `⌘Enter` to compile.
+- **Completion.** Commands as snippets, environments that insert their `\end`, `\ref{` labels, `\includegraphics{` images, and `@` or `\cite{` paper search (any natbib or biblatex cite command).
+- **Closing environments.** Enter after `\begin{name}` adds `\end{name}`, with an `\item` for lists. Only brackets close themselves; LaTeX quotes are left alone.
+- **Lint.** `findProblems` checks braces (ignoring verbatim blocks), `\begin` and `\end` pairs, cite keys (including `\bibitem` keys), labels and image paths. Compiler errors for the open file appear as diagnostics on their lines.
+- **Spelling.** Chromium's spell checker runs on prose only. Commands, keys, paths, math and comments are marked `spellcheck="false"`. Right-click a word for suggestions.
+- **Keys.** `⌘B`, `⌘I`, `⌘/`, `⌘E`, and `⌘S` or `⌘Enter` to compile. Compile automatically is in the Compile menu.
+- **Page breaks.** The toolbar inserts `\newpage`. Completion and the Guide also offer `\clearpage` for placing pending floats before a new page. In a two-column document, TeX's `\newpage` advances to the next column.
+- **Packages.** `latexPackages.ts` checks inserted snippets for commands that require `booktabs`, `hyperref`, `graphicx`, `amsmath`, or `amssymb`. It adds missing declarations before the main document's body and preserves existing package options. Comments do not count as loaded packages. Inserts in an included file update the main file's preamble.
+- **Bibliography.** Generated BibTeX and editor completion share the citation-command pattern in `src/shared/bibtex.ts`. It accepts natbib's two optional notes and biblatex commands. `\nocite{*}` exports every library entry.
 
 Images live in `drafts/<draft>/figures/` in the library folder. The draft record lists them in `assets`, and export and Drive sync include them.
 
@@ -133,14 +166,17 @@ Images live in `drafts/<draft>/figures/` in the library folder. The draft record
 | --- | --- | --- |
 | Library logic | `src/shared/library.test.ts` | Cite key generation, filtering, search, sorting and counts. |
 | BibTeX | `src/shared/bibtex.test.ts` | Cited key extraction, entry format and escaping. |
-| LaTeX preview | `src/renderer/src/lib/latex.test.ts` | Numbering, `\input` resolution, citation order and HTML escaping. |
+| LaTeX preview | `src/renderer/src/lib/latex.test.ts` | Numbering, labels, align rows, appendix, citations, `\input` and `\include`, source marks, page geometry and HTML escaping. |
+| SyncTeX | `src/shared/synctex.test.ts` | Parsing, PDF to source, source to PDF and page starts. |
 | Compile output | `src/shared/compile.test.ts` | Parsing real Tectonic and latexmk output, hints, de-duplication. |
-| Editor problems | `src/renderer/src/lib/latexEditor.test.ts` | Braces, environments, unknown keys, labels and images, positions after comments. |
+| Compile service | `src/main/latex.test.ts` | Exit failures with partial PDFs, TeX log errors, missing assets, and queued preparation failures. Uses a fixture compiler process. |
+| Snippet packages | `src/renderer/src/lib/latexPackages.test.ts` | Required packages, existing options, comment handling, and partial sources. |
+| Editor problems | `src/renderer/src/lib/latexEditor.test.ts` | Braces, environments, unknown keys, labels and images, positions after comments, verbatim, closing environments. |
 | Selection geometry | `src/renderer/src/lib/rects.test.ts` | Normalizing and merging selection rectangles, and hit-testing. |
 | Notes | `src/renderer/src/lib/notes.test.ts` | Parsing headings, paragraphs and lists. |
 | Cite search | `src/renderer/src/lib/citeSearch.test.ts` | Ranking papers by author, title word and year. |
 | Google sign-in | `src/main/googleAuth.test.ts` | Client file parsing, PKCE, consent URL, callback state check, email claim. |
-| End to end | `e2e/app.spec.ts`, `e2e/feedback.spec.ts`, `e2e/writing.spec.ts` | Launch the built app against a temporary library and walk the main flows, including project editing, trash, partial highlights, paper theme, panel resizing, citing, images, autocomplete, problems and real PDF compiles. |
+| End to end | `e2e/app.spec.ts`, `e2e/feedback.spec.ts`, `e2e/writing.spec.ts`, `e2e/latex-workflow.spec.ts` | Launch the built app against a temporary library. Cover the reader and library, citations, images, editor help, real PDF compiles, three-page papers, automatic page overflow, included files, stale PDF mappings, image-only recompiles, and packages for inserted tables and links. |
 
 The end-to-end suite checks real behavior. A highlight made by dragging the mouse must appear in `library.json`. A linked paper must show in the peek card. An inserted equation must appear in the preview with the next number. The suite saves screenshots to `test-results/screens/`.
 

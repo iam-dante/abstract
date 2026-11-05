@@ -1,3 +1,5 @@
+import type { SyncData } from './synctex'
+
 export type CompileIssue = {
   severity: 'error' | 'warning'
   file: string | null
@@ -7,7 +9,7 @@ export type CompileIssue = {
 }
 
 export type CompileResult =
-  | { kind: 'ok'; pdf: Uint8Array; issues: CompileIssue[]; log: string; durationMs: number; engine: string }
+  | { kind: 'ok'; pdf: Uint8Array; issues: CompileIssue[]; log: string; durationMs: number; engine: string; synctex: SyncData | null }
   | { kind: 'failed'; issues: CompileIssue[]; log: string; durationMs: number; engine: string }
   | { kind: 'no-engine' }
 
@@ -39,6 +41,7 @@ const LATEX_WARNING = /^(?:LaTeX|Package \w+) Warning: (.+?)(?: on input line (\
 
 export function parseCompileOutput(output: string): CompileIssue[] {
   const issues: CompileIssue[] = []
+  const texErrors: Array<{ message: string; line: number | null }> = []
   const seen = new Set<string>()
   const push = (issue: Omit<CompileIssue, 'hint'>): void => {
     const key = `${issue.severity}|${issue.file}|${issue.line}|${issue.message}`
@@ -49,6 +52,13 @@ export function parseCompileOutput(output: string): CompileIssue[] {
   for (const raw of output.split(/\r?\n/)) {
     const line = raw.trim()
     if (line === '') continue
+    if (line.startsWith('! ')) {
+      texErrors.push({ message: line.slice(2).replace(/\.$/, ''), line: null })
+      continue
+    }
+    const location = /^l\.(\d+)\s/.exec(line)
+    const lastError = texErrors.at(-1)
+    if (location !== null && lastError !== undefined && lastError.line === null) lastError.line = Number(location[1])
     const fl = FILE_LINE.exec(line)
     if (fl !== null) {
       const file = fl[2] ?? fl[5] ?? null
@@ -66,6 +76,11 @@ export function parseCompileOutput(output: string): CompileIssue[] {
       const message = bare[2] ?? ''
       if (/Empty `thebibliography'|halted on potentially-recoverable error|engine had an (unrecoverable )?error|something bad happened inside|warnings were issued by the|accessing absolute path|use --print and\/or --keep-logs/i.test(message)) continue
       push({ severity: bare[1] === 'warning' ? 'warning' : 'error', file: null, line: null, message })
+    }
+  }
+  for (const error of texErrors) {
+    if (!issues.some((i) => i.severity === 'error' && i.message === error.message && (error.line === null || i.line === error.line))) {
+      push({ severity: 'error', file: null, line: error.line, message: error.message })
     }
   }
   return issues

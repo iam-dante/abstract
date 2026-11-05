@@ -28,6 +28,9 @@ describe('citedKeys', () => {
   it('collects keys from every \\cite variant once', () => {
     expect(citedKeys(['see \\cite{a, b} and \\citep[p.~3]{c}', '\\citet{a}'])).toEqual(['a', 'b', 'c'])
   })
+  it('includes natbib notes and biblatex commands accepted by the editor', () => {
+    expect(citedKeys([String.raw`\citep[see][p. 3]{a,b} \autocite{c} \parencite{d} \textcite{e} \footcite{f} \citeauthor{g} \nocite{h}`])).toEqual(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])
+  })
 })
 
 describe('bibtexFor', () => {
@@ -39,5 +42,8 @@ describe('bibtexFor', () => {
   })
   it('escapes LaTeX specials in titles', () => {
     expect(bibtexEntry({ ...longformer, title: 'R&D at 100%' })).toContain('title = {R\\&D at 100\\%}')
+  })
+  it('exports every library entry for \\nocite{*}', () => {
+    expect(bibtexFor([longformer], [String.raw`\nocite{*}`])).toContain('@article{beltagy2020longformer,')
   })
 })

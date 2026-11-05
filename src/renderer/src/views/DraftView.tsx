@@ -25,8 +25,12 @@ import {
   List,
   ListOrdered,
   Loader2,
+  LocateFixed,
+  Minus,
   MoreHorizontal,
+  Plus,
   Play,
+  Scissors,
   Quote,
   RefreshCw,
   Sigma,
@@ -37,14 +41,17 @@ import {
 import { bibtexFor } from '@shared/bibtex'
 import type { CompileIssue, CompileResult, EngineInfo } from '@shared/compile'
 import { formatAuthors } from '@shared/library'
-import type { Draft, DraftAsset, DraftId } from '@shared/schema'
-import { renderLatexPreview } from '@/lib/latex'
-import { findProblems, latexExtensions } from '@/lib/latexEditor'
+import type { Draft, DraftAsset, DraftId, Paper } from '@shared/schema'
+import { pageStarts, pdfSpotFor, sourceAt, type PdfSpot, type SyncData } from '@shared/synctex'
+import { BIBLIOGRAPHY_SLOT, findDraftFile, renderLatexPreview } from '@/lib/latex'
+import { findProblems, latexExtensions, setPageBreaks, type PageBreak } from '@/lib/latexEditor'
+import { packageInsertion } from '@/lib/latexPackages'
 import { rankPapers } from '@/lib/citeSearch'
 import { useResolvedTheme } from '@/lib/theme'
 import { useLibrary, useStore } from '@/state/store'
 import { EquationBuilder } from '@/components/EquationBuilder'
-import { PdfPreview } from '@/components/PdfPreview'
+import { PdfPreview, type PdfPreviewHandle, type PdfZoom } from '@/components/PdfPreview'
+import { PagedPreview, usePageLayout, type PagedPreviewHandle } from '@/components/PagedPreview'
 import { PanelResizer } from '@/components/PanelResizer'
 import { ContextMenu, type MenuAnchor } from '@/components/Menu'
 import { TopBar } from '@/components/TopBar'
@@ -57,12 +64,37 @@ export function DraftView({ draftId }: { draftId: DraftId }): ReactNode {
 }
 
 type Tab = 'preview' | 'pdf' | 'problems' | 'guide'
-type Compile = { running: boolean; result: CompileResult | null; pdf: Uint8Array | null }
+type Compile = { running: boolean; result: CompileResult | null; pdf: Uint8Array | null; sync: SyncData | null; resultSource: string | null; pdfSource: string | null }
 type FileId = Draft['files'][number]['id']
 
 const IMAGE_FILE = /\.(png|jpe?g|gif|pdf|svg|webp|eps)$/i
 const PREF_AUTO = 'pyra.autoCompile'
 const PREF_WIDTH = 'pyra.draftPaneWidth'
+const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
+const compileSource = (draft: Draft, bib: string): string => JSON.stringify([draft.files.map((f) => [f.path, f.content]), draft.assets.map((a) => [a.path, a.addedAt]), bib])
+
+/** Returns `value`, updated only after it has stopped changing for `ms`. */
+function useSettled<T>(value: T, ms: number): T {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(timer)
+  }, [value, ms])
+  return settled
+}
+
+const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+function referencesHtml(references: Array<{ key: string; paper: Paper | undefined }>): string {
+  if (references.length === 0) return ''
+  const items = references
+    .map(({ key, paper }, i) => {
+      const text = paper === undefined ? `<span class="tex-unknown">Unknown key “${escapeHtml(key)}”</span>` : escapeHtml(`${formatAuthors(paper.authors, 6)}. ${paper.title}. ${paper.venue}${paper.venue !== '' ? ',' : ''} ${paper.year ?? ''}`.replace(/[, ]+$/, '') + '.')
+      return `<li><span class="tex-bib-label">[${i + 1}]</span><span>${text}</span></li>`
+    })
+    .join('')
+  return `<section class="tex-references"><h3>References</h3><ol>${items}</ol></section>`
+}
 
 const SNIPPETS: Array<{ code: string; meaning: string; insert: string }> = [
   { code: '\\section{Title}', meaning: 'Numbered section', insert: '\\section{Title}\n' },
@@ -76,6 +108,8 @@ const SNIPPETS: Array<{ code: string; meaning: string; insert: string }> = [
   { code: '\\footnote{…}', meaning: 'Footnote', insert: '\\footnote{}' },
   { code: '\\href{url}{text}', meaning: 'Link', insert: '\\href{https://}{text}' },
   { code: '% comment', meaning: 'Hidden note (⌘/)', insert: '% ' },
+  { code: '\\newpage', meaning: 'Start the next page (or column in a two-column paper)', insert: '\n\\newpage\n' },
+  { code: '\\clearpage', meaning: 'Place pending figures and tables, then start a new page', insert: '\n\\clearpage\n' },
   { code: '\\\\', meaning: 'Line break', insert: '\\\\\n' }
 ]
 
@@ -109,13 +143,26 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
   const [exportMenu, setExportMenu] = useState<MenuAnchor | null>(null)
   const [headingMenu, setHeadingMenu] = useState<MenuAnchor | null>(null)
   const [engine, setEngine] = useState<EngineInfo | undefined>(undefined)
-  const [compile, setCompile] = useState<Compile>({ running: false, result: null, pdf: null })
+  const [compile, setCompile] = useState<Compile>({ running: false, result: null, pdf: null, sync: null, resultSource: null, pdfSource: null })
+  const compileRequest = useRef(0)
+  const autoCompileTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const [previewZoom, setPreviewZoom] = useState<PdfZoom>('fit')
+  const [pdfZoom, setPdfZoom] = useState<PdfZoom>('fit')
+  const [viewPage, setViewPage] = useState(1)
+  const [pdfPages, setPdfPages] = useState(0)
+  const [cursor, setCursor] = useState({ line: 1, col: 1 })
+  const [printing, setPrinting] = useState(false)
+  const paged = useRef<PagedPreviewHandle>(null)
+  const pdfView = useRef<PdfPreviewHandle>(null)
   const [autoCompile, setAutoCompile] = useState(() => localStorage.getItem(PREF_AUTO) !== 'off')
   const [paneWidth, setPaneWidth] = useState(() => Number(localStorage.getItem(PREF_WIDTH) ?? 0) || Math.round(window.innerWidth * 0.36))
   const [dropping, setDropping] = useState(false)
   const pendingJump = useRef<number | null>(null)
 
   const file = draft.files.find((f) => f.id === fileId) ?? draft.files[0]
+  const bib = useMemo(() => bibtexFor(library.papers, draft.files.map((f) => f.content)), [library.papers, draft.files])
+  const source = useMemo(() => compileSource(draft, bib), [draft.files, draft.assets, bib])
+  const pdfCurrent = compile.pdfSource === source
   const knownKeys = useMemo(() => new Set(library.papers.map((p) => p.citeKey)), [library.papers])
   const assetUrl = useCallback(
     (path: string): string | null => {
@@ -124,13 +171,31 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
     },
     [draft.assets, draft.id]
   )
-  const preview = useMemo(() => renderLatexPreview({ entry: 'main.tex', files: draft.files, knownKeys, assetUrl }), [draft.files, knownKeys, assetUrl])
+  const citeInfo = useCallback(
+    (key: string) => {
+      const paper = library.papers.find((p) => p.citeKey === key)
+      return paper === undefined ? null : { author: formatAuthors(paper.authors, 2).replace(/, ([^,]+)$/, ' and $1'), year: paper.year === null || paper.year === undefined ? '' : String(paper.year) }
+    },
+    [library.papers]
+  )
+  const preview = useMemo(() => renderLatexPreview({ entry: 'main.tex', files: draft.files, knownKeys, assetUrl, sourceMap: true, citeInfo }), [draft.files, knownKeys, assetUrl, citeInfo])
   const labels = useMemo(() => Object.keys(preview.labels), [preview.labels])
-  const issues = useMemo(() => (compile.result !== null && compile.result.kind !== 'no-engine' ? compile.result.issues : []), [compile.result])
+
+  // Pages are laid out a moment after typing stops, so typing stays fast in long papers.
+  const settled = useSettled(preview, 150)
+  const references = settled.citations.map((key) => ({ key, paper: library.papers.find((p) => p.citeKey === key) }))
+  const refsHtml = referencesHtml(references)
+  const pagedHtml = settled.html.includes(BIBLIOGRAPHY_SLOT) ? settled.html.replace(BIBLIOGRAPHY_SLOT, refsHtml) : settled.bibliography ? settled.html : settled.html + refsHtml
+  const setupKey = JSON.stringify(settled.page)
+  const setup = useMemo(() => settled.page, [setupKey])
+  const layout = usePageLayout(pagedHtml, setup)
+  const markPage = useMemo(() => new Map(layout.marks.map((m) => [m.id, m.page])), [layout.marks])
+  const issues = useMemo(() => (compile.resultSource === source && compile.result !== null && compile.result.kind !== 'no-engine' ? compile.result.issues : []), [compile.result, compile.resultSource, source])
 
   const live = useRef({ labels, assets: draft.assets.map((a) => a.path), issues, path: file?.path ?? '', knownKeys })
   live.current = { labels, assets: draft.assets.map((a) => a.path), issues, path: file?.path ?? '', knownKeys }
   const compileRef = useRef<() => void>(() => undefined)
+  const cursorRef = useRef(setCursor)
 
   const extensions = useMemo(
     () => [
@@ -145,10 +210,71 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
         knownKeys: () => live.current.knownKeys,
         onCompile: () => compileRef.current(),
         onEquation: () => setEquationOpen(true)
+      }),
+      EditorView.updateListener.of((u) => {
+        if (!u.selectionSet && !u.docChanged) return
+        const head = u.state.selection.main.head
+        const line = u.state.doc.lineAt(head)
+        cursorRef.current({ line: line.number, col: head - line.from + 1 })
       })
     ],
     [library.papers]
   )
+
+  // Where each page starts, from what you are looking at: the compiled PDF on the PDF tab, otherwise the live preview.
+  const usePdfPages = tab === 'pdf' && pdfCurrent && compile.sync !== null
+  const pageBreaks = useMemo((): PageBreak[] => {
+    const path = file?.path ?? ''
+    if (usePdfPages && compile.sync !== null) return pageStarts(compile.sync, path)
+    const breaks: PageBreak[] = []
+    let page = 0
+    for (const m of layout.marks) {
+      const mark = settled.marks[m.id]
+      if (mark === undefined || mark.file !== path || m.page <= page) continue
+      page = m.page
+      breaks.push({ line: mark.line, page })
+    }
+    return breaks
+  }, [usePdfPages, compile.sync, layout.marks, settled.marks, file?.path])
+  const pageCount = usePdfPages ? (compile.sync?.pages ?? pdfPages) : layout.pages
+
+  const pushBreaks = useCallback((v: EditorView | undefined) => v?.dispatch({ effects: setPageBreaks.of(pageBreaks) }), [pageBreaks])
+  useEffect(() => pushBreaks(editor.current?.view), [pushBreaks])
+
+  /** The page that shows a given source line. */
+  const pageOfLine = (path: string, line: number): number | null => {
+    if (usePdfPages && compile.sync !== null) return pdfSpotFor(compile.sync, { file: path, line })?.page ?? null
+    let best: { line: number; id: number } | null = null
+    for (const [id, m] of settled.marks.entries()) if (m.file === path && m.line <= line && (best === null || m.line >= best.line) && markPage.has(id)) best = { line: m.line, id }
+    return best === null ? null : (markPage.get(best.id) ?? null)
+  }
+  const cursorPage = file === undefined ? null : pageOfLine(file.path, cursor.line)
+
+  /** Go to PDF location: show the cursor's line in the preview or the PDF. */
+  const revealCursor = (): void => {
+    if (file === undefined) return
+    if (tab === 'pdf' && !pdfCurrent) return notify('The PDF is from an earlier version. Compile to update its page locations.')
+    if (tab === 'pdf' && compile.sync !== null) {
+      const spot = pdfSpotFor(compile.sync, { file: file.path, line: cursor.line })
+      if (spot !== null) pdfView.current?.reveal(spot)
+      else notify('This line is not in the compiled PDF yet. Compile to update it.')
+      return
+    }
+    if (tab !== 'preview') setTab('preview')
+    let best: { line: number; id: number } | null = null
+    for (const [id, m] of settled.marks.entries()) if (m.file === file.path && m.line <= cursor.line && (best === null || m.line >= best.line) && markPage.has(id)) best = { line: m.line, id }
+    if (best === null) return notify('This line does not appear in the preview. Is the file included with \\input?')
+    const id = best.id
+    setTimeout(() => paged.current?.reveal(id), tab === 'preview' ? 0 : 60)
+  }
+
+  /** Go to code location: from a spot in the PDF back to the source line. */
+  const onPdfInverse = (spot: PdfSpot): void => {
+    if (!pdfCurrent) return notify('The PDF is from an earlier version. Compile to update its code locations.')
+    if (compile.sync === null) return notify('Compile again to enable jumping from the PDF to the source.')
+    const target = sourceAt(compile.sync, spot)
+    if (target !== null) jumpTo(target.file, target.line)
+  }
 
   const lintProblems = useMemo(
     () =>
@@ -167,9 +293,21 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
 
   const view = (): EditorView | undefined => editor.current?.view
 
+  const ensureSnippetPackages = (snippet: string): void => {
+    const main = draft.files.find((f) => f.path === 'main.tex') ?? draft.files.find((f) => /\\documentclass/.test(f.content))
+    if (main === undefined) return
+    const v = view()
+    const content = main.id === file?.id && v !== undefined ? v.state.doc.toString() : main.content
+    const edit = packageInsertion(content, snippet)
+    if (edit === null) return
+    if (main.id === file?.id && v !== undefined) v.dispatch({ changes: edit })
+    else updateFile(draft.id, main.id, content.slice(0, edit.from) + edit.insert + content.slice(edit.from))
+  }
+
   const insert = (text: string, wrap?: [string, string]): void => {
     const v = view()
     if (v === undefined) return
+    ensureSnippetPackages(wrap === undefined ? text : `${wrap[0]}${text}${wrap[1]}`)
     const { from, to } = v.state.selection.main
     const selected = v.state.sliceDoc(from, to)
     const content = wrap === undefined ? text : `${wrap[0]}${selected || text}${wrap[1]}`
@@ -197,7 +335,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
   }
 
   const jumpTo = (path: string | null, line: number | null): void => {
-    const target = path === null ? file : draft.files.find((f) => f.path === path || f.path === `${path}.tex` || `./${f.path}` === path)
+    const target = path === null ? file : findDraftFile(draft.files, path)
     if (target === undefined) return
     pendingJump.current = line
     if (target.id !== file?.id) setFileId(target.id)
@@ -218,20 +356,28 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
     if (pendingJump.current !== null) setTimeout(applyJump, 30)
   })
 
-  const runCompile = useCallback(async (explicit = false): Promise<void> => {
+  const runCompile = useCallback(async (explicit = false): Promise<CompileResult | null> => {
+    clearTimeout(autoCompileTimer.current)
+    const request = ++compileRequest.current
     setCompile((c) => ({ ...c, running: true }))
     const current = useStore.getState().library?.drafts.find((d) => d.id === draft.id) ?? draft
     const bib = bibtexFor(library.papers, current.files.map((f) => f.content))
+    const submittedSource = compileSource(current, bib)
     try {
       const result = await window.pyra.latexCompile(current, bib)
-      if (result.kind === 'failed' && result.log === 'superseded') return
-      setCompile((c) => ({ running: false, result, pdf: result.kind === 'ok' ? result.pdf : c.pdf }))
+      if (result.kind === 'failed' && result.log === 'superseded') return null
+      if (request !== compileRequest.current) return result
+      setCompile((c) => ({ running: false, result, resultSource: submittedSource, pdf: result.kind === 'ok' ? result.pdf : c.pdf, sync: result.kind === 'ok' ? result.synctex : c.sync, pdfSource: result.kind === 'ok' ? submittedSource : c.pdfSource }))
       if (result.kind === 'no-engine') setEngine(null)
       if (result.kind === 'failed' && explicit) setTab('problems')
       if (result.kind === 'ok' && explicit) setTab((t) => (t === 'problems' ? 'pdf' : t))
+      return result
     } catch (error) {
-      setCompile((c) => ({ ...c, running: false }))
-      notify(`Compile failed: ${error instanceof Error ? error.message : String(error)}`)
+      if (request === compileRequest.current) {
+        setCompile((c) => ({ ...c, running: false }))
+        notify(`Compile failed: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      return null
     }
   }, [draft, library.papers, notify])
 
@@ -244,14 +390,14 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
     void window.pyra.latexEngine().then(setEngine)
   }, [])
 
-  const firstFiles = useRef(draft.files)
+  const runLatestCompile = useRef(runCompile)
+  runLatestCompile.current = runCompile
   useEffect(() => {
     if (!autoCompile || engine == null) return
-    if (firstFiles.current === draft.files && compile.result !== null) return
-    firstFiles.current = draft.files
-    const timer = setTimeout(() => void runCompile(), compile.result === null ? 0 : 2000)
+    const timer = setTimeout(() => void runLatestCompile.current(), 2000)
+    autoCompileTimer.current = timer
     return () => clearTimeout(timer)
-  }, [draft.files, draft.assets, autoCompile, engine, runCompile, compile.result])
+  }, [source, autoCompile, engine])
 
   const importImages = async (paths?: string[], at?: number): Promise<void> => {
     try {
@@ -271,6 +417,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
     const v = view()
     if (v === undefined) return
     if (at !== undefined) v.dispatch({ selection: { anchor: v.state.doc.lineAt(at).to } })
+    ensureSnippetPackages('\\includegraphics')
     clampIntoBody(v)
     const text = assets.map((a) => figureSnippet(a.path)).join('\n')
     const { from } = v.state.selection.main
@@ -323,13 +470,15 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
 
   const exportPdf = async (): Promise<void> => {
     if (engine == null) return exportPreviewPdf()
-    const current = useStore.getState().library?.drafts.find((d) => d.id === draft.id) ?? draft
-    setCompile((c) => ({ ...c, running: true }))
-    const result = await window.pyra.latexCompile(current, bibtexFor(library.papers, current.files.map((f) => f.content)))
-    setCompile((c) => ({ running: false, result, pdf: result.kind === 'ok' ? result.pdf : c.pdf }))
+    const result = await runCompile()
+    if (result === null) return
     if (result.kind === 'ok') {
-      const saved = await window.pyra.savePdf(result.pdf, `${draft.title.replace(/[^\w\- ]+/g, '').trim() || 'draft'}.pdf`)
-      if (saved !== null) notify(`Saved ${saved}`)
+      try {
+        const saved = await window.pyra.savePdf(result.pdf, `${draft.title.replace(/[^\w\- ]+/g, '').trim() || 'draft'}.pdf`)
+        if (saved !== null) notify(`Saved ${saved}`)
+      } catch (error) {
+        notify(`Could not save PDF: ${error instanceof Error ? error.message : String(error)}`)
+      }
     } else if (result.kind === 'failed') {
       setTab('problems')
       notify('Fix the problems first, or use “PDF from live preview”.')
@@ -341,24 +490,57 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
 
   const exportPreviewPdf = async (): Promise<void> => {
     const name = `${draft.title.replace(/[^\w\- ]+/g, '').trim() || 'draft'} (preview).pdf`
-    const saved = await window.pyra.printPreview(name)
-    if (saved !== null) notify(`Saved ${saved}`)
-  }
-
-  const onPreviewClick = (e: React.MouseEvent): void => {
-    const target = (e.target as HTMLElement).closest<HTMLElement>('[data-heading]')
-    const title = target?.dataset.heading
-    if (title === undefined) return
-    for (const f of draft.files) {
-      const index = f.content.split('\n').findIndex((line) => /\\(chapter|section|subsection|subsubsection)\*?(\[[^\]]*\])?\{/.test(line) && line.includes(title))
-      if (index !== -1) return jumpTo(f.path, index + 1)
+    // Render every page into the print root, wait for images and fonts, then print.
+    setPrinting(true)
+    try {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      await document.fonts.ready
+      const images = [...document.querySelectorAll<HTMLImageElement>('#print-root img')].filter((img) => !img.complete)
+      await Promise.all(
+        images.map(
+          (img) =>
+            new Promise((done) => {
+              img.addEventListener('load', done, { once: true })
+              img.addEventListener('error', done, { once: true })
+            })
+        )
+      )
+      const saved = await window.pyra.printPreview(name)
+      if (saved !== null) notify(`Saved ${saved}`)
+    } finally {
+      setPrinting(false)
     }
   }
+
+  const zoomControls = (zoom: PdfZoom, setZoom: (z: PdfZoom) => void, fitScale: number): ReactNode => {
+    const current = zoom === 'fit' ? fitScale : zoom
+    const step = (dir: 1 | -1): void => {
+      const next = dir === 1 ? ZOOM_STEPS.find((z) => z > current + 0.01) : [...ZOOM_STEPS].reverse().find((z) => z < current - 0.01)
+      if (next !== undefined) setZoom(next)
+    }
+    return (
+      <div className="flex items-center gap-0.5">
+        <IconButton label="Zoom out" onClick={() => step(-1)}>
+          <Minus size={13} />
+        </IconButton>
+        <button type="button" onClick={() => setZoom(zoom === 'fit' ? 1 : 'fit')} title={zoom === 'fit' ? 'Actual size' : 'Fit to width'} className="h-6 min-w-[46px] rounded px-1 text-center text-[11.5px] text-fg-muted tabular-nums hover:bg-hover">
+          {zoom === 'fit' ? 'Fit' : `${Math.round(current * 100)}%`}
+        </button>
+        <IconButton label="Zoom in" onClick={() => step(1)}>
+          <Plus size={13} />
+        </IconButton>
+      </div>
+    )
+  }
+
+  const pageIndicator = (count: number, onGo: (page: number) => void): ReactNode => <PageNavigation page={viewPage} count={count} onGo={onGo} />
+
+  const previewFit = Math.max(0.3, (paneWidth - 52) / setup.width)
+  const previewScale = previewZoom === 'fit' ? previewFit : previewZoom
 
   const folders = [...new Set(draft.files.map((f) => f.path.split('/').slice(0, -1).join('/')).filter((d) => d !== ''))]
   const errorCount = issues.filter((i) => i.severity === 'error').length + lintProblems.filter((p) => p.severity === 'error').length
   const problemCount = issues.length + lintProblems.length
-  const references = preview.citations.map((key) => ({ key, paper: library.papers.find((p) => p.citeKey === key) }))
   const printRoot = document.getElementById('print-root')
 
   const fileRow = (f: Draft['files'][number], name: string, indent: boolean): ReactNode =>
@@ -581,6 +763,9 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
             <ToolButton icon={<ImagePlus size={14} />} label="Image" onClick={() => void importImages()} />
             <ToolButton icon={<Table size={14} />} label="Table" onClick={() => setTableOpen(true)} />
             <ToolButton icon={<Sigma size={14} />} label="Equation" onClick={() => setEquationOpen(true)} />
+            <IconButton label="Insert page break" onClick={() => insertBlock('\\newpage\n')}>
+              <Scissors size={14} />
+            </IconButton>
             <ToolButton
               icon={<Quote size={14} />}
               label="Cite"
@@ -602,7 +787,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
               <Button
                 size="sm"
                 variant="primary"
-                aria-label="Export"
+                aria-label="Compile and export options"
                 className="rounded-l-none border-l border-white/25 px-1.5"
                 onClick={(e) => {
                   const box = e.currentTarget.getBoundingClientRect()
@@ -617,8 +802,9 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
         </TopBar>
 
         <div className="flex min-h-0 flex-1">
+          <div className="flex min-w-0 flex-1 flex-col">
           <div
-            className={clsx('relative min-w-0 flex-1', dropping && 'ring-2 ring-accent ring-inset')}
+            className={clsx('relative min-h-0 min-w-0 flex-1', dropping && 'ring-2 ring-accent ring-inset')}
             data-testid="latex-editor"
             onDragOver={(e) => {
               if ([...e.dataTransfer.items].some((i) => i.kind === 'file')) {
@@ -639,12 +825,30 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
                 theme={theme}
                 extensions={extensions}
                 onChange={(value) => updateFile(draft.id, file.id, value)}
-                onCreateEditor={() => setTimeout(applyJump, 0)}
+                onCreateEditor={(v) => {
+                  pushBreaks(v)
+                  const line = v.state.doc.lineAt(v.state.selection.main.head)
+                  setCursor({ line: line.number, col: v.state.selection.main.head - line.from + 1 })
+                  setTimeout(applyJump, 0)
+                }}
                 basicSetup={{ foldGutter: true, highlightActiveLineGutter: true, autocompletion: false, closeBrackets: true, bracketMatching: true, searchKeymap: true }}
                 className="h-full"
               />
             )}
             {dropping && <div className="pointer-events-none absolute inset-x-6 bottom-6 rounded-lg bg-accent px-3 py-2 text-center text-[12px] font-medium text-white shadow-lg">Drop to add the image as a figure</div>}
+          </div>
+          <div className="flex h-6 shrink-0 items-center gap-3 border-t border-line px-3 text-[11px] text-fg-subtle tabular-nums" data-testid="editor-status">
+            <span>
+              Line {cursor.line}, column {cursor.col}
+            </span>
+            {cursorPage !== null && (
+              <span data-testid="cursor-page">
+                Page {cursorPage} of {pageCount}
+              </span>
+            )}
+            <span className="flex-1" />
+            <span>{usePdfPages ? 'Page breaks from the compiled PDF' : 'Estimated page breaks · live preview'}</span>
+          </div>
           </div>
 
           <PanelResizer
@@ -677,30 +881,62 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
             </div>
             <div className="min-h-0 flex-1">
               {tab === 'preview' && (
-                <div className="scroll-thin h-full overflow-y-auto bg-muted/50 p-5">
-                  <div className="mx-auto max-w-[680px] rounded-sm bg-page px-11 py-11 shadow-[0_1px_3px_rgb(0_0_0/0.08)]">
-                    <div className="tex-preview selectable" data-testid="latex-preview" onClick={onPreviewClick} dangerouslySetInnerHTML={{ __html: preview.html }} />
-                    <References references={references} />
+                <div className="flex h-full flex-col">
+                  <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3">
+                    {pageIndicator(layout.pages, (n) => paged.current?.scrollToPage(n))}
+                    <span className="truncate text-[11px] text-fg-subtle" title="The live preview follows your page size, font size and margins. Compile for the exact PDF.">
+                      Estimated · {setup.paper} · {Math.round((setup.fontSize * 72.27) / 96)}pt{setup.columns === 2 ? ' · two columns' : ''}
+                    </span>
+                    <span className="flex-1" />
+                    <IconButton label="Show cursor position in preview" onClick={revealCursor}>
+                      <LocateFixed size={13} />
+                    </IconButton>
+                    {zoomControls(previewZoom, setPreviewZoom, previewFit)}
                   </div>
-                  <p className="mx-auto mt-3 max-w-[680px] text-center text-[11px] text-fg-subtle">Live preview is approximate. Compile for the exact PDF.</p>
+                  <div className="min-h-0 flex-1" data-testid="latex-preview">
+                    <PagedPreview
+                      ref={paged}
+                      html={pagedHtml}
+                      setup={setup}
+                      layout={layout}
+                      zoom={previewScale}
+                      onPageChange={setViewPage}
+                      onDoubleClickMark={(id) => {
+                        const mark = settled.marks[id]
+                        if (mark !== undefined) jumpTo(mark.file, mark.line)
+                      }}
+                    />
+                  </div>
                 </div>
               )}
               {tab === 'pdf' && (
                 <PdfTab
                   engine={engine}
                   compile={compile}
-                  autoCompile={autoCompile}
-                  setAutoCompile={(on) => {
-                    setAutoCompile(on)
-                    localStorage.setItem(PREF_AUTO, on ? 'on' : 'off')
-                  }}
+                  source={source}
                   onCompile={() => compileRef.current()}
                   onRecheck={() => void window.pyra.latexEngine(true).then(setEngine)}
                   onPreviewPdf={() => void exportPreviewPdf()}
                   onShowProblems={() => setTab('problems')}
+                  pdfRef={pdfView}
+                  zoom={pdfZoom}
+                  toolbar={
+                    compile.pdf !== null && (
+                      <>
+                        {pageIndicator(pdfPages, (n) => pdfView.current?.scrollToPage(n))}
+                        <IconButton label="Show cursor position in PDF" onClick={revealCursor}>
+                          <LocateFixed size={13} />
+                        </IconButton>
+                        {zoomControls(pdfZoom, setPdfZoom, Math.max(0.3, (paneWidth - 52) / 816))}
+                      </>
+                    )
+                  }
+                  onPages={setPdfPages}
+                  onPageChange={setViewPage}
+                  onInverse={onPdfInverse}
                 />
               )}
-              {tab === 'problems' && <ProblemsTab compileIssues={issues} lintProblems={lintProblems} compiled={compile.result !== null} onJump={jumpTo} log={compile.result !== null && compile.result.kind !== 'no-engine' ? compile.result.log : ''} />}
+              {tab === 'problems' && <ProblemsTab compileIssues={issues} lintProblems={lintProblems} compiled={compile.resultSource === source && compile.result?.kind === 'ok'} onJump={jumpTo} log={compile.result !== null && compile.result.kind !== 'no-engine' ? compile.result.log : ''} />}
               {tab === 'guide' && <GuideTab onInsert={(text) => (text === '@' ? insert('@') : insertBlock(text))} onCite={(key) => insert(`\\cite{${key}}`)} />}
             </div>
           </div>
@@ -785,37 +1021,23 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
           anchor={exportMenu}
           onClose={() => setExportMenu(null)}
           items={[
+            {
+              kind: 'item',
+              label: 'Compile automatically',
+              icon: autoCompile ? <Check size={13} /> : <span className="inline-block w-[13px]" />,
+              onSelect: () => {
+                setAutoCompile(!autoCompile)
+                localStorage.setItem(PREF_AUTO, autoCompile ? 'off' : 'on')
+              }
+            },
+            { kind: 'separator' },
             { kind: 'item', label: engine == null ? 'PDF (needs a LaTeX engine)' : 'PDF…', icon: <Download size={13} />, onSelect: () => void exportPdf() },
             { kind: 'item', label: 'PDF from live preview…', icon: <FileText size={13} />, onSelect: () => void exportPreviewPdf() },
             { kind: 'item', label: 'LaTeX project folder…', icon: <FolderClosed size={13} />, onSelect: () => void exportProject() }
           ]}
         />
       )}
-      {printRoot !== null &&
-        createPortal(
-          <div className="tex-preview">
-            <div dangerouslySetInnerHTML={{ __html: preview.html }} />
-            <References references={references} />
-          </div>,
-          printRoot
-        )}
-    </div>
-  )
-}
-
-function References({ references }: { references: Array<{ key: string; paper: (ReturnType<typeof useLibrary>['papers'])[number] | undefined }> }): ReactNode {
-  if (references.length === 0) return null
-  return (
-    <div className="tex-preview mt-8 border-t border-line pt-4">
-      <h3>References</h3>
-      <ol className="text-[13px]" style={{ listStyle: 'none', marginLeft: 0 }}>
-        {references.map(({ key, paper }, i) => (
-          <li key={key} style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
-            <span>[{i + 1}]</span>
-            <span>{paper === undefined ? <span className="text-amber-600">Unknown key “{key}”</span> : `${formatAuthors(paper.authors, 6)}. ${paper.title}. ${paper.venue}${paper.venue !== '' ? '.' : ''}`}</span>
-          </li>
-        ))}
-      </ol>
+      {printRoot !== null && printing && createPortal(<PagedPreview html={pagedHtml} setup={setup} layout={layout} zoom={1} print />, printRoot)}
     </div>
   )
 }
@@ -826,6 +1048,35 @@ function SideLabel({ children, action }: { children: ReactNode; action?: ReactNo
       {children}
       {action}
     </div>
+  )
+}
+
+function PageNavigation({ page, count, onGo }: { page: number; count: number; onGo: (page: number) => void }): ReactNode {
+  const [value, setValue] = useState(String(page))
+  const [editing, setEditing] = useState(false)
+  useEffect(() => {
+    if (!editing) setValue(String(Math.max(1, Math.min(page, count))))
+  }, [page, count, editing])
+  return (
+    <label className="flex items-center gap-1 text-[11.5px] text-fg-muted tabular-nums" title="Go to page">
+      <input
+        aria-label="Current page"
+        inputMode="numeric"
+        value={value}
+        onFocus={() => setEditing(true)}
+        onChange={(e) => setValue(e.currentTarget.value)}
+        onBlur={() => setEditing(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') e.currentTarget.blur()
+          if (e.key !== 'Enter') return
+          const n = Number(value)
+          if (Number.isInteger(n) && n >= 1 && n <= count) onGo(n)
+          e.currentTarget.blur()
+        }}
+        className="h-6 w-8 rounded border border-line bg-surface text-center outline-none focus:border-accent"
+      />
+      <span data-testid="page-count">/ {count}</span>
+    </label>
   )
 }
 
@@ -850,21 +1101,31 @@ function PaneTab({ active, onClick, children }: { active: boolean; onClick: () =
 function PdfTab({
   engine,
   compile,
-  autoCompile,
-  setAutoCompile,
+  source,
   onCompile,
   onRecheck,
   onPreviewPdf,
-  onShowProblems
+  onShowProblems,
+  pdfRef,
+  zoom,
+  toolbar,
+  onPages,
+  onPageChange,
+  onInverse
 }: {
   engine: EngineInfo | undefined
   compile: Compile
-  autoCompile: boolean
-  setAutoCompile: (on: boolean) => void
+  source: string
   onCompile: () => void
   onRecheck: () => void
   onPreviewPdf: () => void
   onShowProblems: () => void
+  pdfRef: React.Ref<PdfPreviewHandle>
+  zoom: PdfZoom
+  toolbar: ReactNode
+  onPages: (n: number) => void
+  onPageChange: (page: number) => void
+  onInverse: (spot: PdfSpot) => void
 }): ReactNode {
   const notify = useStore((s) => s.notify)
   if (engine === null) {
@@ -896,40 +1157,43 @@ function PdfTab({
       </div>
     )
   }
-  const result = compile.result
+  const result = compile.resultSource === source ? compile.result : null
+  const current = compile.pdfSource === source
   const errors = result !== null && result.kind !== 'no-engine' ? result.issues.filter((i) => i.severity === 'error') : []
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3 text-[11.5px] text-fg-muted">
         {compile.running ? (
           <span className="flex items-center gap-1.5">
-            <Loader2 size={12} className="animate-spin" /> Compiling with {engine?.name ?? 'LaTeX'}…
+            <Loader2 size={12} className="animate-spin" /> Compiling…
           </span>
-        ) : result?.kind === 'ok' ? (
+        ) : result?.kind === 'ok' && current ? (
           <span className="flex items-center gap-1.5 text-green-700 dark:text-green-500">
             <Check size={12} /> Compiled in {(result.durationMs / 1000).toFixed(1)}s
           </span>
         ) : result?.kind === 'failed' ? (
           <button type="button" onClick={onShowProblems} className="flex items-center gap-1.5 text-red-600">
-            <AlertTriangle size={12} /> {errors.length > 0 ? `${errors.length} error${errors.length === 1 ? '' : 's'} — see Problems` : 'Compile failed — see Problems'}
+            <AlertTriangle size={12} /> {errors.length > 0 ? `${errors.length} error${errors.length === 1 ? '' : 's'}` : 'Failed'}
           </button>
+        ) : compile.pdf !== null ? (
+          <span className="text-amber-700 dark:text-amber-500">Changes not compiled</span>
         ) : (
           <span>{engine === undefined ? 'Looking for a LaTeX engine…' : `Ready · ${engine.name}`}</span>
         )}
         <span className="flex-1" />
-        <label className="flex shrink-0 items-center gap-1.5 whitespace-nowrap" title="Compile a few seconds after you stop typing">
-          <Toggle checked={autoCompile} onChange={setAutoCompile} label="Compile automatically" />
-          <span>Auto</span>
-        </label>
-        <Button size="sm" onClick={onCompile} disabled={compile.running || engine === undefined}>
-          <Play size={11} fill="currentColor" /> Compile <Kbd>⌘S</Kbd>
-        </Button>
+        {toolbar}
+        {compile.pdf === null && (
+          <Button size="sm" onClick={onCompile} disabled={compile.running || engine === undefined}>
+            <Play size={11} fill="currentColor" /> Compile <Kbd>⌘S</Kbd>
+          </Button>
+        )}
       </div>
       <div className="relative min-h-0 flex-1">
         {compile.pdf !== null ? (
           <>
-            <PdfPreview bytes={compile.pdf} />
+            <PdfPreview ref={pdfRef} bytes={compile.pdf} zoom={zoom} onPages={onPages} onPageChange={onPageChange} onInverse={onInverse} />
             {result?.kind === 'failed' && <div className="absolute inset-x-3 top-3 rounded-lg bg-red-600/95 px-3 py-2 text-[12px] text-white shadow-lg">Showing the last PDF that compiled. Fix the problems to update it.</div>}
+            {result?.kind !== 'failed' && !current && <div role="status" className="absolute inset-x-3 top-3 rounded-lg border border-line bg-surface/95 px-3 py-2 text-[12px] text-fg-muted shadow-lg">Showing the previous PDF. {compile.running ? 'Compiling your changes…' : 'Compile to update pages and code locations.'}</div>}
           </>
         ) : (
           <div className="flex h-full items-center justify-center p-6 text-center text-[12.5px] text-fg-subtle">

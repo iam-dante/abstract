@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { findProblems } from './latexEditor'
+import { EditorState } from '@codemirror/state'
+import { closeEnvironmentSpec, findProblems } from './latexEditor'
 
 const ctx = { knownKeys: new Set(['vaswani2017attention']), labels: new Set(['fig:a']), assets: ['figures/plot.png'] }
 
@@ -28,5 +29,28 @@ describe('findProblems', () => {
     const [problem] = findProblems(text, ctx)
     expect(text.slice(problem?.from, problem?.to)).toBe('}')
     expect(text.slice(0, problem?.from).split('\n').length).toBe(3)
+  })
+
+  it('ignores braces inside verbatim and understands natbib and bibitem keys', () => {
+    expect(findProblems('\\begin{verbatim}\nif (x) { y\n\\end{verbatim}', ctx)).toEqual([])
+    expect(findProblems('\\citep[see][p. 2]{vaswani2017attention} \\citet{mine}\n\\bibitem{mine} Me.', ctx)).toEqual([])
+  })
+})
+
+describe('closeEnvironment', () => {
+  const run = (doc: string, pos: number): string | null => {
+    const state = EditorState.create({ doc, selection: { anchor: pos } })
+    const spec = closeEnvironmentSpec(state)
+    return spec === null ? null : state.update(spec).state.doc.toString()
+  }
+  it('adds the matching \\end and an \\item for lists', () => {
+    expect(run('\\begin{itemize}', 15)).toBe('\\begin{itemize}\n  \\item \n\\end{itemize}')
+    expect(run('  \\begin{proof}', 15)).toBe('  \\begin{proof}\n    \n  \\end{proof}')
+  })
+  it('works with an auto-closed brace after the cursor', () => {
+    expect(run('\\begin{quote}', 12)).toBe('\\begin{quote}\n  \n\\end{quote}')
+  })
+  it('does nothing when the environment is already closed', () => {
+    expect(run('\\begin{quote}\nx\n\\end{quote}', 13)).toBeNull()
   })
 })

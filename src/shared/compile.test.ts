@@ -30,4 +30,12 @@ describe('parseCompileOutput', () => {
   it('drops duplicates', () => {
     expect(parseCompileOutput('error: main.tex:1: Oops\nerror: main.tex:1: Oops')).toHaveLength(1)
   })
+  it('reports TeX errors from the full log even when the engine wrote a PDF', () => {
+    expect(parseCompileOutput('! Extra }, or forgotten $.\nl.17 A stray }\nOutput written on main.pdf (1 page).')).toEqual([
+      { severity: 'error', file: null, line: 17, message: 'Extra }, or forgotten $', hint: expect.any(String) }
+    ])
+  })
+  it('does not repeat file-and-line errors when the same error appears in the TeX log', () => {
+    expect(parseCompileOutput('./main.tex:4: Undefined control sequence.\n! Undefined control sequence.\nl.4 \\oops')).toHaveLength(1)
+  })
 })

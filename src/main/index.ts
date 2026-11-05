@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, net, protocol, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell, type MenuItemConstructorOptions } from 'electron'
 import { z } from 'zod'
 import { Channel } from '@shared/ipc'
 import { Draft } from '@shared/schema'
@@ -42,6 +42,17 @@ function createWindow(): BrowserWindow {
     }
   })
   win.once('ready-to-show', () => win.show())
+  // Spelling suggestions for the LaTeX editor and other text fields.
+  win.webContents.on('context-menu', (_event, params) => {
+    if (!params.isEditable) return
+    const items: MenuItemConstructorOptions[] = params.dictionarySuggestions.slice(0, 6).map((word) => ({ label: word, click: () => win.webContents.replaceMisspelling(word) }))
+    if (params.misspelledWord !== '') {
+      if (items.length === 0) items.push({ label: 'No suggestions', enabled: false })
+      items.push({ label: `Add “${params.misspelledWord}” to dictionary`, click: () => win.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord) }, { type: 'separator' })
+    }
+    items.push({ role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { type: 'separator' }, { role: 'selectAll' })
+    Menu.buildFromTemplate(items).popup({ window: win })
+  })
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) void shell.openExternal(url)
     return { action: 'deny' }
@@ -108,7 +119,8 @@ function registerIpc(): void {
     const suggestedName = z.string().parse(raw)
     const target = await saveDialog(event, { title: 'Save preview as PDF', defaultPath: suggestedName, filters: [{ name: 'PDF', extensions: ['pdf'] }] })
     if (target === null) return null
-    const pdf = await event.sender.printToPDF({ printBackground: true, pageSize: 'A4', margins: { top: 0.8, bottom: 0.8, left: 0.9, right: 0.9 } })
+    // The preview sets its own @page size and margins to match the paper size in the document.
+    const pdf = await event.sender.printToPDF({ printBackground: true, preferCSSPageSize: true, margins: { top: 0, bottom: 0, left: 0, right: 0 } })
     await writeFile(target, pdf)
     return target
   })
