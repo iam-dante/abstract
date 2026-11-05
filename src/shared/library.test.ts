@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAuthors, makeCiteKey, newPaperId, newProjectId, queryPapers, statusCounts } from './library'
+import { cleanQuote, formatAuthors, makeCiteKey, moveBefore, newPaperId, newProjectId, queryPapers, statusCounts } from './library'
 import type { Paper } from './schema'
 
 const project = newProjectId()
@@ -21,6 +21,7 @@ const paper = (over: Partial<Paper>): Paper => ({
   notes: '',
   addedAt: 0,
   lastOpenedAt: null,
+  trashedAt: null,
   ...over
 })
 
@@ -62,5 +63,30 @@ describe('queryPapers', () => {
 describe('formatAuthors', () => {
   it('abbreviates long author lists', () => {
     expect(formatAuthors(['A One', 'B Two', 'C Three', 'D Four'])).toBe('One, Two, Three et al.')
+  })
+})
+
+describe('trash', () => {
+  it('hides trashed papers from every scope', () => {
+    const papers = [paper({ title: 'Kept' }), paper({ title: 'Gone', trashedAt: 5 })]
+    expect(queryPapers(papers, { scope: { kind: 'project', projectId: project }, filter: { kind: 'all' }, search: '', sort: 'title' }).map((p) => p.title)).toEqual(['Kept'])
+  })
+  it('treats papers whose projects are all trashed as inbox', () => {
+    const papers = [paper({ title: 'Orphan' })]
+    expect(queryPapers(papers, { scope: { kind: 'inbox' }, filter: { kind: 'all' }, search: '', sort: 'title' }, new Set()).map((p) => p.title)).toEqual(['Orphan'])
+  })
+})
+
+describe('moveBefore', () => {
+  const items = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  it('moves an item in front of the drop target', () => {
+    expect(moveBefore(items, 'c', 'a').map((i) => i.id)).toEqual(['c', 'a', 'b'])
+    expect(moveBefore(items, 'a', 'c').map((i) => i.id)).toEqual(['b', 'a', 'c'])
+  })
+})
+
+describe('cleanQuote', () => {
+  it('joins hyphenated line breaks and collapses whitespace from PDF text', () => {
+    expect(cleanQuote('  dot-product atten-\n tion is much   faster ,\n and more  memory-efficient . ')).toBe('dot-product attention is much faster, and more memory-efficient.')
   })
 })

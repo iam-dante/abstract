@@ -13,6 +13,9 @@ import { DraftView } from '@/views/DraftView'
 import { NewDraftView } from '@/views/NewDraftView'
 import { HighlightsView } from '@/views/HighlightsView'
 import { GraphView } from '@/views/GraphView'
+import { TrashView } from '@/views/TrashView'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { CiteInDraftDialog } from '@/components/CiteInDraftDialog'
 
 export function App(): ReactNode {
   const loaded = useStore((s) => s.library !== null)
@@ -92,6 +95,8 @@ function Route(): ReactNode {
       return <HighlightsView />
     case 'graph':
       return <GraphView />
+    case 'trash':
+      return <TrashView />
     default: {
       const exhaustive: never = route
       return exhaustive
@@ -114,6 +119,10 @@ function Dialogs(): ReactNode {
       return <LinkPaperDialog highlightId={dialog.highlightId} />
     case 'search':
       return <SearchDialog />
+    case 'citeInDraft':
+      return <CiteInDraftDialog text={dialog.text} citeKey={dialog.citeKey} />
+    case 'confirm':
+      return <ConfirmDialog title={dialog.title} body={dialog.body} confirmLabel={dialog.confirmLabel} onConfirm={dialog.onConfirm} />
     default: {
       const exhaustive: never = dialog
       return exhaustive

@@ -13,7 +13,7 @@ test.beforeAll(async () => {
   app = await electron.launch({ args: ['out/main/index.js'], env: { ...process.env, PYRA_DATA_DIR: dataDir } })
   page = await app.firstWindow()
   await page.setViewportSize({ width: 1440, height: 900 })
-  await expect(page.getByRole('heading', { name: 'Sparse Attention Thesis' })).toBeVisible()
+  await expect(page.locator('main').getByLabel('Project name')).toHaveValue('Sparse Attention Thesis')
 })
 
 test.afterAll(async () => {

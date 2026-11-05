@@ -8,7 +8,13 @@ const api: PyraApi = {
   importPdfs: (paths) => ipcRenderer.invoke(Channel.importPdfs, paths),
   pathForFile: (file) => webUtils.getPathForFile(file),
   readPdf: (pdfFile) => ipcRenderer.invoke(Channel.readPdf, pdfFile),
+  deletePdf: (pdfFile) => ipcRenderer.invoke(Channel.deletePdf, pdfFile),
   exportDraft: (draft, bib) => ipcRenderer.invoke(Channel.exportDraft, { draft, bib }),
+  driveStatus: () => ipcRenderer.invoke(Channel.driveStatus),
+  driveImportClient: () => ipcRenderer.invoke(Channel.driveImportClient),
+  driveConnect: () => ipcRenderer.invoke(Channel.driveConnect),
+  driveSync: () => ipcRenderer.invoke(Channel.driveSync),
+  driveDisconnect: () => ipcRenderer.invoke(Channel.driveDisconnect),
   platform: process.platform
 }
 

@@ -10,6 +10,7 @@ import { bibtexFor } from '@shared/bibtex'
 import { formatAuthors } from '@shared/library'
 import type { Draft, DraftId } from '@shared/schema'
 import { renderLatexPreview } from '@/lib/latex'
+import { rankPapers } from '@/lib/citeSearch'
 import { useResolvedTheme } from '@/lib/theme'
 import { useLibrary, useStore } from '@/state/store'
 import { EquationBuilder } from '@/components/EquationBuilder'
@@ -28,6 +29,7 @@ const CHEATSHEET: Array<[string, string]> = [
   ['\\textbf{bold}', 'Bold text'],
   ['\\emph{text}', 'Emphasis'],
   ['\\section{Title}', 'Numbered section'],
+  ['@vaswani + Enter', 'Cite a paper by name'],
   ['\\cite{key}', 'Citation from your library'],
   ['$x^2$', 'Inline math'],
   ['\\begin{equation}…', 'Numbered equation'],
@@ -64,26 +66,47 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
     [file?.content]
   )
 
-  const citeCompletion = useMemo(
-    () =>
-      autocompletion({
-        override: [
-          (ctx: CompletionContext): CompletionResult | null => {
-            const match = ctx.matchBefore(/\\cite[pt]?\*?\{[^}]*/)
-            if (match === null) return null
-            const braceAt = match.text.indexOf('{')
-            const afterBrace = match.text.slice(braceAt + 1)
-            const lastComma = afterBrace.lastIndexOf(',')
-            const from = match.from + braceAt + 1 + lastComma + 1
+  const citeCompletion = useMemo(() => {
+    const option = (p: (typeof library.papers)[number], apply: string) => ({
+      label: p.citeKey,
+      displayLabel: p.title,
+      detail: `${formatAuthors(p.authors, 1)} ${p.year ?? ''}`,
+      apply,
+      type: 'text',
+      boost: 0
+    })
+    return autocompletion({
+      activateOnTyping: true,
+      icons: false,
+      override: [
+        (ctx: CompletionContext): CompletionResult | null => {
+          const inCite = ctx.matchBefore(/\\cite[pt]?\*?(?:\[[^\]]*\])?\{[^}]*/)
+          if (inCite !== null) {
+            const braceAt = inCite.text.indexOf('{')
+            const inside = inCite.text.slice(braceAt + 1)
+            const lastComma = inside.lastIndexOf(',')
+            const query = inside.slice(lastComma + 1).trimStart()
+            const from = inCite.to - query.length
+            const after = ctx.state.sliceDoc(ctx.pos, ctx.pos + 1)
             return {
               from,
-              options: library.papers.map((p) => ({ label: p.citeKey, detail: `${formatAuthors(p.authors, 1)} ${p.year ?? ''}`, info: p.title, type: 'text' }))
+              filter: false,
+              options: rankPapers(library.papers, query).slice(0, 30).map((p) => option(p, after === '}' ? p.citeKey : `${p.citeKey}}`))
             }
           }
-        ]
-      }),
-    [library.papers]
-  )
+          const at = ctx.matchBefore(/(^|[\s(\[{~])@[^\s@]*/)
+          if (at === null) return null
+          const atIndex = at.text.lastIndexOf('@')
+          const query = at.text.slice(atIndex + 1).replace(/[-_]/g, ' ')
+          return {
+            from: at.from + atIndex,
+            filter: false,
+            options: rankPapers(library.papers, query).slice(0, 30).map((p) => option(p, `\\cite{${p.citeKey}}`))
+          }
+        }
+      ]
+    })
+  }, [library.papers])
 
   const view = (): EditorView | undefined => editor.current?.view
 
@@ -199,7 +222,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
           <div className="mb-1 flex items-center gap-1.5 font-medium text-fg">
             <Lightbulb size={12} className="text-amber-500" /> New to LaTeX?
           </div>
-          Type <code className="font-mono">\cite&#123;</code> to cite a paper from your library. Press <code className="font-mono">⌘E</code> for the equation builder.
+          Type <code className="font-mono">@</code> and part of a title or author to cite a paper, then press Enter. Press <code className="font-mono">⌘E</code> for the equation builder.
           <button type="button" onClick={() => setSide('cite')} className="mt-1.5 block text-accent">
             Open the guide →
           </button>
@@ -305,11 +328,11 @@ function ToolButton({ icon, label, onClick, active = false }: { icon: ReactNode;
 function CitePanel({ onCite }: { onCite: (key: string) => void }): ReactNode {
   const library = useLibrary()
   const [query, setQuery] = useState('')
-  const papers = library.papers.filter((p) => `${p.title} ${p.authors.join(' ')} ${p.citeKey}`.toLowerCase().includes(query.toLowerCase()))
+  const papers = rankPapers(library.papers, query)
   return (
     <div className="scroll-thin h-full overflow-y-auto p-4">
       <h3 className="text-[13px] font-semibold">Cite from library</h3>
-      <p className="mt-0.5 mb-2 text-[12px] text-fg-muted">Click a paper to insert its key. BibTeX is generated on export.</p>
+      <p className="mt-0.5 mb-2 text-[12px] text-fg-muted">Click a paper to insert its key at the cursor. In the editor you can also type @ and a name. BibTeX is generated on export.</p>
       <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search papers…" className="mb-2 h-8 w-full rounded-md border border-line bg-surface px-2.5 text-[12px] outline-none focus:border-accent" />
       <div className="space-y-1">
         {papers.map((p) => (

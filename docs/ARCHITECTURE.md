@@ -60,6 +60,8 @@ Some decisions in this shape:
 - **Highlights store geometry as page fractions.** Each rect is `{ x, y, w, h }` from 0 to 1, relative to the page. A highlight stays aligned at any zoom level and on any screen density.
 - **Links live on highlights.** A link records which passage connects to which paper. Backlinks are derived with `backlinksTo` and are not stored, so they cannot drift.
 - **Storage is a discriminated union.** Drive-only fields exist only when `kind` is `'drive'`.
+- **Trash is a timestamp.** Papers and projects carry `trashedAt`. Queries skip trashed records, and the Trash view lists them. **Delete forever** removes the record and its PDF file.
+- **New fields have defaults.** `icon`, `trashedAt`, `paperTheme` and `readerPanelWidth` use Zod defaults, so libraries saved by older versions still load.
 
 ## Persistence
 
@@ -69,6 +71,7 @@ Some decisions in this shape:
 - **Save.** The renderer sends the whole document after a 350 ms debounce (`src/renderer/src/state/store.ts`). The main process validates it, writes to a temporary file, and renames it over `library.json`. Writes are queued, so two saves cannot interleave.
 - **PDF access.** The renderer asks for a PDF by file name only. `readPdf` rejects any name that is not a plain `*.pdf` file inside `papers/`, so a compromised renderer cannot read arbitrary files.
 - **Export.** `drafts:export` writes each draft file under the chosen folder and refuses paths that would escape it.
+- **Google Drive.** `src/main/google.ts` runs the browser sign-in (loopback redirect with PKCE), stores the refresh token encrypted with `safeStorage`, and uploads changed files. The renderer starts a sync 15 seconds after a save when Drive is connected. See `docs/GOOGLE_DRIVE.md`.
 
 ## The reader
 
@@ -80,6 +83,8 @@ Some decisions in this shape:
 4. Highlights sit between the canvas and the text layer. They ignore pointer events, so text stays selectable through them.
 5. On mouse up, the viewer reads the DOM selection. `normalizeRects` in `src/renderer/src/lib/rects.ts` converts the selection rectangles to page fractions and merges spans on the same line.
 6. A click with no selection hit-tests the stored highlight rects. A hit opens the highlight popover.
+
+Chromium extends a selection to the end of its container when the pointer moves into a gap between text spans. That made a short drag highlight a whole paragraph. `src/renderer/src/lib/textSelection.ts` applies the fix from the pdf.js viewer. On every `selectionchange` it moves an invisible end-of-content element right after the selection's focus, so gaps resolve to the nearest line. `textRects` then measures only the text nodes inside the range.
 
 Reading progress updates when you scroll. A paper becomes **Finished** at 98 % scrolled.
 
@@ -104,7 +109,9 @@ Reading progress updates when you scroll. A paper becomes **Finished** at 98 % s
 | LaTeX preview | `src/renderer/src/lib/latex.test.ts` | Numbering, `\input` resolution, citation order and HTML escaping. |
 | Selection geometry | `src/renderer/src/lib/rects.test.ts` | Normalizing and merging selection rectangles, and hit-testing. |
 | Notes | `src/renderer/src/lib/notes.test.ts` | Parsing headings, paragraphs and lists. |
-| End to end | `e2e/app.spec.ts` | Launches the built app against a temporary library and walks the main flows. |
+| Cite search | `src/renderer/src/lib/citeSearch.test.ts` | Ranking papers by author, title word and year. |
+| Google sign-in | `src/main/googleAuth.test.ts` | Client file parsing, PKCE, consent URL, callback state check, email claim. |
+| End to end | `e2e/app.spec.ts`, `e2e/feedback.spec.ts` | Launch the built app against a temporary library and walk the main flows, including project editing, trash, partial highlights, paper theme, panel resizing and citing. |
 
 The end-to-end suite checks real behavior. A highlight made by dragging the mouse must appear in `library.json`. A linked paper must show in the peek card. An inserted equation must appear in the preview with the next number. The suite saves screenshots to `test-results/screens/`.
 

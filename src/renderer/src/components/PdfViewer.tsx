@@ -3,6 +3,7 @@ import { TextLayer, type PDFDocumentProxy } from 'pdfjs-dist'
 import { clsx } from 'clsx'
 import type { Highlight, HighlightId, Rect } from '@shared/schema'
 import { hitTest, normalizeRects } from '@/lib/rects'
+import { registerTextLayer, textRects } from '@/lib/textSelection'
 
 export type PdfSelection = { page: number; rects: Rect[]; text: string; anchor: { x: number; y: number } }
 
@@ -77,7 +78,8 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
     const pageEl = start?.closest<HTMLElement>('[data-page]')
     if (pageEl === null || pageEl === undefined) return
     const text = selection.toString().replace(/\s+/g, ' ').trim()
-    const rects = normalizeRects([...range.getClientRects()], pageEl.getBoundingClientRect())
+    const pageBox = pageEl.getBoundingClientRect()
+    const rects = normalizeRects(textRects(range).filter((r) => r.top >= pageBox.top - 2 && r.bottom <= pageBox.bottom + 2), pageBox)
     if (text === '' || rects.length === 0) return
     const last = range.getBoundingClientRect()
     onSelection({ page: Number(pageEl.dataset.page), rects, text, anchor: { x: last.left + last.width / 2, y: last.top } })
@@ -145,15 +147,19 @@ function PdfPage({ doc, pageNumber, size, scale, highlights, activeHighlight }: 
       const container = textRef.current
       container.replaceChildren()
       const textLayer = new TextLayer({ textContentSource: page.streamTextContent(), container, viewport })
+      let unregister = (): void => undefined
       cleanup = () => {
         task.cancel()
         textLayer.cancel()
+        unregister()
       }
       try {
         await Promise.all([task.promise, textLayer.render()])
+        if (cancelled) return
         const end = document.createElement('div')
         end.className = 'endOfContent'
         container.append(end)
+        unregister = registerTextLayer(container, end)
       } catch {
         return
       }

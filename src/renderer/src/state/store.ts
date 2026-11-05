@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { makeCiteKey, newDraftFileId, newDraftId, newHighlightId, newPaperId, newProjectId, type PaperQuery } from '@shared/library'
+import { makeCiteKey, moveBefore, newDraftFileId, newDraftId, newHighlightId, newPaperId, newProjectId, type PaperQuery } from '@shared/library'
 import type {
   Draft,
   DraftId,
@@ -10,11 +10,13 @@ import type {
   Library,
   Paper,
   PaperId,
+  Project,
   ProjectId,
   Rect,
   Settings,
   Swatch
 } from '@shared/schema'
+import type { DriveStatus } from '@shared/ipc'
 import { TEMPLATES, type TemplateId } from '@/lib/templates'
 
 export type Route =
@@ -24,6 +26,7 @@ export type Route =
   | { kind: 'newDraft' }
   | { kind: 'highlights' }
   | { kind: 'graph' }
+  | { kind: 'trash' }
 
 export type Dialog =
   | { kind: 'none' }
@@ -32,10 +35,14 @@ export type Dialog =
   | { kind: 'connectDrive' }
   | { kind: 'linkPaper'; highlightId: HighlightId }
   | { kind: 'search' }
+  | { kind: 'citeInDraft'; text: string; citeKey: string }
+  | { kind: 'confirm'; title: string; body: string; confirmLabel: string; onConfirm: () => void }
 
 export type SettingsSection = 'appearance' | 'reading' | 'highlights' | 'storage' | 'shortcuts' | 'import'
 
 type Toast = { id: number; text: string }
+
+export type DriveState = { status: DriveStatus | null; busy: 'idle' | 'connecting' | 'syncing'; error: string | null }
 
 type State = {
   library: Library | null
@@ -45,6 +52,7 @@ type State = {
   dialog: Dialog
   toast: Toast | null
   saveState: 'saved' | 'saving' | 'error'
+  drive: DriveState
 }
 
 type Actions = {
@@ -57,7 +65,22 @@ type Actions = {
   updatePaper: (id: PaperId, patch: Partial<Omit<Paper, 'id'>>) => void
   openPaper: (id: PaperId, focus?: HighlightId | null) => void
   addPapers: (files: ImportedPdf[], projectId: ProjectId | null, tagIds: Paper['tagIds']) => PaperId[]
-  removePaper: (id: PaperId) => void
+  trashPaper: (id: PaperId) => void
+  restorePaper: (id: PaperId) => void
+  deletePaperForever: (id: PaperId) => void
+  emptyTrash: () => void
+  movePaperToProject: (paperId: PaperId, projectId: ProjectId) => void
+  updateProject: (id: ProjectId, patch: Partial<Pick<Project, 'name' | 'description' | 'color' | 'icon'>>) => void
+  reorderProject: (movingId: ProjectId, beforeId: ProjectId) => void
+  trashProject: (id: ProjectId) => void
+  restoreProject: (id: ProjectId) => void
+  deleteProjectForever: (id: ProjectId) => void
+  refreshDrive: () => Promise<void>
+  importDriveClient: () => Promise<void>
+  connectDrive: () => Promise<boolean>
+  syncDrive: () => Promise<void>
+  disconnectDrive: () => Promise<void>
+  appendToDraft: (draftId: DraftId, fileId: Draft['files'][number]['id'], text: string) => void
   addHighlight: (input: { paperId: PaperId; page: number; rects: Rect[]; text: string; color: HighlightColor }) => HighlightId
   updateHighlight: (id: HighlightId, patch: Partial<Pick<Highlight, 'color' | 'comment' | 'links'>>) => void
   removeHighlight: (id: HighlightId) => void
@@ -71,6 +94,8 @@ type Actions = {
 export type Store = State & Actions
 
 let saveTimer: ReturnType<typeof setTimeout> | undefined
+let syncTimer: ReturnType<typeof setTimeout> | undefined
+const SYNC_DELAY_MS = 15_000
 let toastId = 0
 
 export const useStore = create<Store>()((set, get) => {
@@ -87,6 +112,10 @@ export const useStore = create<Store>()((set, get) => {
         .saveLibrary(snapshot)
         .then(() => {
           if (get().library === snapshot) set({ saveState: 'saved' })
+          if (snapshot.settings.storage.kind === 'drive') {
+            clearTimeout(syncTimer)
+            syncTimer = setTimeout(() => void get().syncDrive(), SYNC_DELAY_MS)
+          }
         })
         .catch(() => set({ saveState: 'error' }))
     }, 350)
@@ -100,6 +129,7 @@ export const useStore = create<Store>()((set, get) => {
     dialog: { kind: 'none' },
     toast: null,
     saveState: 'saved',
+    drive: { status: null, busy: 'idle', error: null },
 
     async load() {
       try {
@@ -170,7 +200,8 @@ export const useStore = create<Store>()((set, get) => {
             pageCount: file.pageCount,
             notes: '',
             addedAt: now + i,
-            lastOpenedAt: null
+            lastOpenedAt: null,
+            trashedAt: null
           }
         })
         return { ...lib, papers: [...added, ...lib.papers] }
@@ -178,11 +209,124 @@ export const useStore = create<Store>()((set, get) => {
       return ids
     },
 
-    removePaper(id) {
+    trashPaper(id) {
+      mutate((lib) => ({ ...lib, papers: lib.papers.map((p) => (p.id === id ? { ...p, trashedAt: Date.now() } : p)) }))
+    },
+
+    restorePaper(id) {
+      mutate((lib) => ({ ...lib, papers: lib.papers.map((p) => (p.id === id ? { ...p, trashedAt: null } : p)) }))
+    },
+
+    deletePaperForever(id) {
+      const paper = get().library?.papers.find((p) => p.id === id)
+      if (paper?.pdfFile != null) void window.pyra.deletePdf(paper.pdfFile).catch(() => undefined)
       mutate((lib) => ({
         ...lib,
         papers: lib.papers.filter((p) => p.id !== id),
         highlights: lib.highlights.filter((h) => h.paperId !== id).map((h) => ({ ...h, links: h.links.filter((l) => l !== id) }))
+      }))
+    },
+
+    emptyTrash() {
+      const lib = get().library
+      if (lib === null) return
+      for (const paper of lib.papers.filter((p) => p.trashedAt !== null)) get().deletePaperForever(paper.id)
+      for (const project of lib.projects.filter((p) => p.trashedAt !== null)) get().deleteProjectForever(project.id)
+    },
+
+    movePaperToProject(paperId, projectId) {
+      mutate((lib) => ({
+        ...lib,
+        papers: lib.papers.map((p) => (p.id === paperId && !p.projectIds.includes(projectId) ? { ...p, projectIds: [projectId, ...p.projectIds] } : p))
+      }))
+    },
+
+    updateProject(id, patch) {
+      mutate((lib) => ({ ...lib, projects: lib.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
+    },
+
+    reorderProject(movingId, beforeId) {
+      mutate((lib) => ({ ...lib, projects: moveBefore(lib.projects, movingId, beforeId) }))
+    },
+
+    trashProject(id) {
+      mutate((lib) => ({ ...lib, projects: lib.projects.map((p) => (p.id === id ? { ...p, trashedAt: Date.now() } : p)) }))
+      const { route, navigate } = get()
+      if (route.kind === 'library' && route.scope.kind === 'project' && route.scope.projectId === id) navigate({ kind: 'library', scope: { kind: 'recent' } })
+    },
+
+    restoreProject(id) {
+      mutate((lib) => ({ ...lib, projects: lib.projects.map((p) => (p.id === id ? { ...p, trashedAt: null } : p)) }))
+    },
+
+    deleteProjectForever(id) {
+      mutate((lib) => ({
+        ...lib,
+        projects: lib.projects.filter((p) => p.id !== id),
+        papers: lib.papers.map((p) => ({ ...p, projectIds: p.projectIds.filter((pid) => pid !== id) })),
+        drafts: lib.drafts.map((d) => (d.projectId === id ? { ...d, projectId: null } : d))
+      }))
+    },
+
+    async refreshDrive() {
+      try {
+        const status = await window.pyra.driveStatus()
+        set((s) => ({ drive: { ...s.drive, status } }))
+      } catch (error) {
+        set((s) => ({ drive: { ...s.drive, error: messageOf(error) } }))
+      }
+    },
+
+    async importDriveClient() {
+      try {
+        const status = await window.pyra.driveImportClient()
+        if (status !== null) set((s) => ({ drive: { ...s.drive, status, error: null } }))
+      } catch (error) {
+        set((s) => ({ drive: { ...s.drive, error: `That file is not a Google OAuth client: ${messageOf(error)}` } }))
+      }
+    },
+
+    async connectDrive() {
+      set((s) => ({ drive: { ...s.drive, busy: 'connecting', error: null } }))
+      try {
+        const status = await window.pyra.driveConnect()
+        set((s) => ({ drive: { ...s.drive, status, busy: 'idle' } }))
+        if (status.account !== null) get().updateSettings({ storage: { kind: 'drive', account: status.account, folder: status.folder } })
+        await get().syncDrive()
+        return true
+      } catch (error) {
+        set((s) => ({ drive: { ...s.drive, busy: 'idle', error: messageOf(error) } }))
+        return false
+      }
+    },
+
+    async syncDrive() {
+      if (get().drive.busy !== 'idle') return
+      set((s) => ({ drive: { ...s.drive, busy: 'syncing', error: null } }))
+      try {
+        const status = await window.pyra.driveSync()
+        set((s) => ({ drive: { ...s.drive, status, busy: 'idle' } }))
+      } catch (error) {
+        set((s) => ({ drive: { ...s.drive, busy: 'idle', error: messageOf(error) } }))
+      }
+    },
+
+    async disconnectDrive() {
+      clearTimeout(syncTimer)
+      try {
+        const status = await window.pyra.driveDisconnect()
+        set((s) => ({ drive: { ...s.drive, status, error: null } }))
+      } finally {
+        get().updateSettings({ storage: { kind: 'local' } })
+      }
+    },
+
+    appendToDraft(draftId, fileId, text) {
+      mutate((lib) => ({
+        ...lib,
+        drafts: lib.drafts.map((d) =>
+          d.id === draftId ? { ...d, updatedAt: Date.now(), files: d.files.map((f) => (f.id === fileId ? { ...f, content: `${f.content.replace(/\s*$/, '')}\n\n${text}\n` } : f)) } : d
+        )
       }))
     },
 
@@ -202,7 +346,7 @@ export const useStore = create<Store>()((set, get) => {
 
     addProject(name, color) {
       const id = newProjectId()
-      mutate((lib) => ({ ...lib, projects: [...lib.projects, { id, name, color, description: '' }] }))
+      mutate((lib) => ({ ...lib, projects: [...lib.projects, { id, name, color, description: '', icon: 'folder', trashedAt: null }] }))
       return id
     },
 
@@ -242,3 +386,5 @@ export const useLibrary = (): Library => {
   if (library === null) throw new Error('useLibrary called before the library loaded')
   return library
 }
+
+const messageOf = (error: unknown): string => (error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error))

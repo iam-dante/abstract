@@ -13,6 +13,7 @@ import { Chip, IconButton, NeutralChip } from './ui'
 type Tab = 'notes' | 'highlights' | 'links' | 'outline'
 
 type Props = {
+  width: number
   paper: Paper
   highlights: Highlight[]
   active: Highlight['id'] | null
@@ -23,7 +24,7 @@ type Props = {
 
 const STATUS_LABEL: Record<Paper['status'], string> = { unread: 'Unread', reading: 'Reading', finished: 'Finished' }
 
-export function NotesPanel({ paper, highlights, active, onSelectHighlight, onJumpToPage, doc }: Props): ReactNode {
+export function NotesPanel({ width, paper, highlights, active, onSelectHighlight, onJumpToPage, doc }: Props): ReactNode {
   const library = useLibrary()
   const [tab, setTab] = useState<Tab>('notes')
   const [peek, setPeek] = useState<{ paperId: PaperId; top: number } | null>(null)
@@ -39,7 +40,7 @@ export function NotesPanel({ paper, highlights, active, onSelectHighlight, onJum
   const openPeek = (paperId: PaperId, el: HTMLElement): void => setPeek({ paperId, top: el.getBoundingClientRect().bottom + 6 })
 
   return (
-    <aside className="relative flex h-full w-[440px] shrink-0 flex-col border-l border-line bg-app" data-testid="notes-panel">
+    <aside className="relative flex h-full shrink-0 flex-col bg-app" style={{ width }} data-testid="notes-panel">
       <TopBar className="gap-1 px-3">
         {tabs.map((t) => (
           <button

@@ -76,7 +76,7 @@ const LONGFORMER: SamplePaper = {
   ]
 }
 
-type SeedPaper = Omit<Paper, 'id' | 'projectIds' | 'tagIds' | 'citeKey' | 'notes' | 'abstract' | 'starred' | 'addedAt' | 'lastOpenedAt' | 'pdfFile' | 'pageCount'> & {
+type SeedPaper = Omit<Paper, 'id' | 'projectIds' | 'tagIds' | 'citeKey' | 'notes' | 'abstract' | 'starred' | 'addedAt' | 'lastOpenedAt' | 'pdfFile' | 'pageCount' | 'trashedAt'> & {
   key: string
   projects: string[]
   tags: string[]
@@ -96,8 +96,8 @@ const PAPERS: SeedPaper[] = [
   { key: 'elhage2021mathematical', title: 'A Mathematical Framework for Transformer Circuits', authors: ['Nelson Elhage', 'Neel Nanda', 'Catherine Olsson'], venue: 'Transformer Circuits Thread 2021', year: 2021, status: 'unread', progress: 0, projects: ['interp'], tags: ['transformers'] }
 ]
 
-const PROJECTS: Array<{ key: string } & Omit<Project, 'id'>> = [
-  { key: 'sparse', name: 'Sparse Attention Thesis', description: 'Efficient attention mechanisms for long-document understanding — literature for chapters 2 & 3.', color: 'blue' },
+const PROJECTS: Array<{ key: string } & Omit<Project, 'id' | 'icon' | 'trashedAt'> & Partial<Pick<Project, 'icon'>>> = [
+  { key: 'sparse', name: 'Sparse Attention Thesis', description: 'Efficient attention mechanisms for long-document understanding — literature for chapters 2 & 3.', color: 'blue', icon: 'book' },
   { key: 'rlhf', name: 'RLHF Reading Group', description: 'Weekly reading group on preference learning and alignment.', color: 'orange' },
   { key: 'diffusion', name: 'Diffusion Models', description: 'Score-based and denoising generative models.', color: 'purple' },
   { key: 'interp', name: 'Mechanistic Interp', description: 'Circuits, features and superposition.', color: 'green' },
@@ -215,7 +215,8 @@ export async function createSeedLibrary(papersDir: string): Promise<Library> {
       pageCount,
       notes: index === 0 ? '## Core mechanism\nAttention is a differentiable dictionary lookup. Compare against the sliding-window view in Longformer.\n\n## Open questions\n- Does the scaling argument still hold for very long contexts?' : '',
       addedAt: now - index * 86_400_000,
-      lastOpenedAt: seed.progress > 0 ? now - index * 3_600_000 : null
+      lastOpenedAt: seed.progress > 0 ? now - index * 3_600_000 : null,
+      trashedAt: null
     })
   }
 
@@ -234,7 +235,7 @@ export async function createSeedLibrary(papersDir: string): Promise<Library> {
 
   return {
     version: 1,
-    projects: PROJECTS.map(({ key, ...rest }) => ({ ...rest, id: lookup(projectIds, key) })),
+    projects: PROJECTS.map(({ key, icon, ...rest }) => ({ ...rest, icon: icon ?? 'folder', trashedAt: null, id: lookup(projectIds, key) })),
     tags: TAGS.map(({ key, ...rest }) => ({ ...rest, id: lookup(tagIds, key) })),
     papers,
     highlights,
@@ -244,6 +245,8 @@ export async function createSeedLibrary(papersDir: string): Promise<Library> {
       accent: 'blue',
       readingFont: 'serif',
       pageTint: 'white',
+      paperTheme: 'light',
+      readerPanelWidth: 440,
       highlightLabels: { yellow: 'Key claim', green: 'Evidence', blue: 'Method', pink: 'Question', purple: 'To cite' },
       storage: { kind: 'local' }
     }

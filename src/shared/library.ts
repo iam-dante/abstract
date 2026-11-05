@@ -55,7 +55,7 @@ export type PaperQuery = {
   sort: 'lastOpened' | 'added' | 'title' | 'year'
 }
 
-function inScope(paper: Paper, scope: PaperQuery['scope']): boolean {
+function inScope(paper: Paper, scope: PaperQuery['scope'], liveProjects: ReadonlySet<ProjectId> | undefined): boolean {
   switch (scope.kind) {
     case 'project':
       return paper.projectIds.includes(scope.projectId)
@@ -66,7 +66,7 @@ function inScope(paper: Paper, scope: PaperQuery['scope']): boolean {
     case 'recent':
       return paper.lastOpenedAt !== null
     case 'inbox':
-      return paper.projectIds.length === 0
+      return liveProjects === undefined ? paper.projectIds.length === 0 : !paper.projectIds.some((id) => liveProjects.has(id))
     default: {
       const exhaustive: never = scope
       return exhaustive
@@ -88,9 +88,10 @@ const SORTERS: Record<PaperQuery['sort'], (a: Paper, b: Paper) => number> = {
   year: (a, b) => (b.year ?? 0) - (a.year ?? 0)
 }
 
-export function queryPapers(papers: readonly Paper[], query: PaperQuery): Paper[] {
+export function queryPapers(papers: readonly Paper[], query: PaperQuery, liveProjects?: ReadonlySet<ProjectId>): Paper[] {
   return papers
-    .filter((p) => inScope(p, query.scope))
+    .filter((p) => p.trashedAt === null)
+    .filter((p) => inScope(p, query.scope, liveProjects))
     .filter((p) => query.filter.kind === 'all' || p.status === query.filter.status)
     .filter((p) => matchesSearch(p, query.search))
     .sort(SORTERS[query.sort])
@@ -108,4 +109,28 @@ export function highlightsFor(library: Library, paperId: PaperId): Highlight[] {
 
 export function backlinksTo(library: Library, paperId: PaperId): Highlight[] {
   return library.highlights.filter((h) => h.links.includes(paperId))
+}
+
+export const livePapers = (library: Library): Paper[] => library.papers.filter((p) => p.trashedAt === null)
+export const liveProjects = (library: Library): Library['projects'] => library.projects.filter((p) => p.trashedAt === null)
+export const liveProjectIds = (library: Library): Set<ProjectId> => new Set(liveProjects(library).map((p) => p.id))
+
+export function moveBefore<T extends { id: string }>(items: readonly T[], movingId: string, targetId: string): T[] {
+  if (movingId === targetId) return [...items]
+  const moving = items.find((i) => i.id === movingId)
+  if (moving === undefined) return [...items]
+  const rest = items.filter((i) => i.id !== movingId)
+  const at = rest.findIndex((i) => i.id === targetId)
+  if (at === -1) return [...rest, moving]
+  return [...rest.slice(0, at), moving, ...rest.slice(at)]
+}
+
+export function cleanQuote(text: string): string {
+  return text
+    .replace(/\u00ad/g, '')
+    .replace(/(\p{L})-\s+(\p{Ll})/gu, '$1$2')
+    .replace(/\s+/g, ' ')
+    .replace(/\s+([,.;:!?)\]])/g, '$1')
+    .replace(/([(\[])\s+/g, '$1')
+    .trim()
 }

@@ -19,10 +19,15 @@ import {
   Plus,
   Search,
   Star,
+  Trash2,
   Upload
 } from 'lucide-react'
-import { formatAuthors, queryPapers, statusCounts, type PaperFilter, type PaperQuery } from '@shared/library'
-import type { Library, Paper } from '@shared/schema'
+import { formatAuthors, liveProjectIds, liveProjects, queryPapers, statusCounts, type PaperFilter, type PaperQuery } from '@shared/library'
+import type { Library, Paper, Project } from '@shared/schema'
+import { ProjectGlyph } from '@/lib/projectIcons'
+import { ContextMenu, type MenuAnchor, type MenuItem } from '@/components/Menu'
+import { IconPicker } from '@/components/IconPicker'
+import { PAPER_DRAG_TYPE } from '@/components/Sidebar'
 import { SWATCH_HEX } from '@/lib/colors'
 import { pdfThumbnail } from '@/lib/pdf'
 import { timeAgo } from '@/lib/time'
@@ -38,7 +43,7 @@ function headingFor(library: Library, scope: PaperQuery['scope']): Heading {
     case 'project': {
       const project = library.projects.find((p) => p.id === scope.projectId)
       return {
-        icon: <BookOpen size={22} style={{ color: SWATCH_HEX[project?.color ?? 'blue'] }} />,
+        icon: project === undefined ? <BookOpen size={22} /> : <ProjectGlyph icon={project.icon} color={project.color} size={22} />,
         title: project?.name ?? 'Project',
         description: project?.description ?? '',
         crumb: 'Projects'
@@ -82,8 +87,10 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
   const [dragging, setDragging] = useState(false)
 
   const heading = headingFor(library, scope)
-  const scoped = useMemo(() => queryPapers(library.papers, { scope, filter: { kind: 'all' }, search: '', sort }), [library.papers, scope, sort])
-  const papers = useMemo(() => queryPapers(library.papers, { scope, filter, search, sort }), [library.papers, scope, filter, search, sort])
+  const liveIds = useMemo(() => liveProjectIds(library), [library])
+  const scoped = useMemo(() => queryPapers(library.papers, { scope, filter: { kind: 'all' }, search: '', sort }, liveIds), [library.papers, scope, sort, liveIds])
+  const papers = useMemo(() => queryPapers(library.papers, { scope, filter, search, sort }, liveIds), [library.papers, scope, filter, search, sort, liveIds])
+  const project = scope.kind === 'project' ? library.projects.find((p) => p.id === scope.projectId) : undefined
   const counts = statusCounts(scoped)
   const scopedIds = new Set(scoped.map((p) => p.id))
   const highlights = library.highlights.filter((h) => scopedIds.has(h.paperId))
@@ -133,9 +140,15 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
 
       <div className="scroll-thin flex-1 overflow-y-auto">
         <div className="mx-auto max-w-[1080px] px-12 pt-6 pb-16">
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft">{heading.icon}</div>
-          <h1 className="text-[30px] leading-tight font-bold tracking-[-0.01em]">{heading.title}</h1>
-          {heading.description !== '' && <p className="mt-2 text-[14px] text-fg-muted">{heading.description}</p>}
+          {project !== undefined ? (
+            <ProjectHeading project={project} />
+          ) : (
+            <>
+              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft">{heading.icon}</div>
+              <h1 className="text-[30px] leading-tight font-bold tracking-[-0.01em]">{heading.title}</h1>
+              {heading.description !== '' && <p className="mt-2 text-[14px] text-fg-muted">{heading.description}</p>}
+            </>
+          )}
           <div className="mt-3 flex items-center gap-4 text-[12px] text-fg-muted">
             <span className="flex items-center gap-1.5"><FileText size={13} />{scoped.length} papers</span>
             <span className="flex items-center gap-1.5"><Highlighter size={13} />{highlights.length} highlights</span>
@@ -282,14 +295,125 @@ function Thumbnail({ paper }: { paper: Paper }): ReactNode {
   )
 }
 
+function ProjectHeading({ project }: { project: Project }): ReactNode {
+  const updateProject = useStore((s) => s.updateProject)
+  const [picker, setPicker] = useState<MenuAnchor | null>(null)
+  const [name, setName] = useState(project.name)
+  const [description, setDescription] = useState(project.description)
+  useEffect(() => {
+    setName(project.name)
+    setDescription(project.description)
+  }, [project.id, project.name, project.description])
+
+  const commitName = (): void => {
+    const trimmed = name.trim()
+    if (trimmed === '') setName(project.name)
+    else if (trimmed !== project.name) updateProject(project.id, { name: trimmed })
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label="Change project icon"
+        title="Change icon and color"
+        onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          setPicker({ x: box.left, y: box.bottom + 6 })
+        }}
+        className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft transition-shadow hover:ring-2 hover:ring-accent/40"
+      >
+        <ProjectGlyph icon={project.icon} color={project.color} size={22} />
+      </button>
+      <input
+        aria-label="Project name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={commitName}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') e.currentTarget.blur()
+          if (e.key === 'Escape') {
+            setName(project.name)
+            e.currentTarget.blur()
+          }
+        }}
+        className="-ml-1 w-full rounded-md bg-transparent px-1 text-[30px] leading-tight font-bold tracking-[-0.01em] outline-none hover:bg-hover/60 focus:bg-hover/60"
+      />
+      <input
+        aria-label="Project description"
+        value={description}
+        placeholder="Add a description…"
+        onChange={(e) => setDescription(e.target.value)}
+        onBlur={() => description !== project.description && updateProject(project.id, { description: description.trim() })}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        className="-ml-1 mt-1 w-full rounded-md bg-transparent px-1 text-[14px] text-fg-muted outline-none placeholder:text-fg-subtle hover:bg-hover/60 focus:bg-hover/60"
+      />
+      {picker !== null && <IconPicker project={project} anchor={picker} onClose={() => setPicker(null)} />}
+    </>
+  )
+}
+
+function usePaperMenu(paper: Paper): { open: (anchor: MenuAnchor) => void; menu: ReactNode; dragProps: React.HTMLAttributes<HTMLElement> & { draggable: boolean } } {
+  const library = useLibrary()
+  const route = useStore((s) => s.route)
+  const openPaper = useStore((s) => s.openPaper)
+  const updatePaper = useStore((s) => s.updatePaper)
+  const movePaperToProject = useStore((s) => s.movePaperToProject)
+  const trashPaper = useStore((s) => s.trashPaper)
+  const notify = useStore((s) => s.notify)
+  const [anchor, setAnchor] = useState<MenuAnchor | null>(null)
+  const currentProject = route.kind === 'library' && route.scope.kind === 'project' ? route.scope.projectId : null
+
+  const items: MenuItem[] = [
+    { kind: 'item', label: 'Open', icon: <FileText size={13} />, onSelect: () => openPaper(paper.id) },
+    { kind: 'item', label: paper.starred ? 'Remove star' : 'Star', icon: <Star size={13} />, onSelect: () => updatePaper(paper.id, { starred: !paper.starred }) },
+    { kind: 'separator' },
+    ...liveProjects(library)
+      .filter((p) => !paper.projectIds.includes(p.id))
+      .map((p): MenuItem => ({ kind: 'item', label: `Add to ${p.name}`, icon: <ProjectGlyph icon={p.icon} color={p.color} size={13} />, onSelect: () => movePaperToProject(paper.id, p.id) })),
+    ...(currentProject !== null
+      ? [{ kind: 'item', label: 'Remove from this project', icon: <Folder size={13} />, onSelect: () => updatePaper(paper.id, { projectIds: paper.projectIds.filter((id) => id !== currentProject) }) } satisfies MenuItem]
+      : []),
+    { kind: 'separator' },
+    {
+      kind: 'item',
+      label: 'Move to trash',
+      icon: <Trash2 size={13} />,
+      danger: true,
+      onSelect: () => {
+        trashPaper(paper.id)
+        notify(`Moved “${paper.title}” to trash`)
+      }
+    }
+  ]
+
+  return {
+    open: setAnchor,
+    menu: anchor === null ? null : <ContextMenu anchor={anchor} items={items} onClose={() => setAnchor(null)} />,
+    dragProps: {
+      draggable: true,
+      onDragStart: (e) => {
+        e.dataTransfer.setData(PAPER_DRAG_TYPE, paper.id)
+        e.dataTransfer.effectAllowed = 'copy'
+      },
+      onContextMenu: (e) => {
+        e.preventDefault()
+        setAnchor({ x: e.clientX, y: e.clientY })
+      }
+    }
+  }
+}
+
 function PaperCard({ paper }: { paper: Paper }): ReactNode {
   const openPaper = useStore((s) => s.openPaper)
   const { highlightCount, noteCount, venueChip, tagChip } = usePaperMeta(paper)
+  const { open, menu, dragProps } = usePaperMenu(paper)
   return (
+    <div className="group relative" {...dragProps}>
     <button
       type="button"
       onClick={() => openPaper(paper.id)}
-      className="group flex flex-col overflow-hidden rounded-lg border border-line bg-surface text-left transition-shadow hover:shadow-[0_4px_16px_rgb(0_0_0/0.08)]"
+      className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-line bg-surface text-left transition-shadow hover:shadow-[0_4px_16px_rgb(0_0_0/0.08)]"
     >
       <Thumbnail paper={paper} />
       <div className="flex flex-1 flex-col border-t border-line px-3.5 pt-3 pb-3">
@@ -308,14 +432,30 @@ function PaperCard({ paper }: { paper: Paper }): ReactNode {
         </div>
       </div>
     </button>
+    {menu}
+    <button
+      type="button"
+      aria-label={`Options for ${paper.title}`}
+      onClick={(e) => {
+        const box = e.currentTarget.getBoundingClientRect()
+        open({ x: box.left, y: box.bottom + 4 })
+      }}
+      className="absolute top-2 right-2 z-10 flex h-6 w-6 items-center justify-center rounded-md border border-line bg-surface text-fg-muted opacity-0 shadow-sm group-hover:opacity-100 hover:text-fg focus-visible:opacity-100"
+    >
+      <MoreHorizontal size={14} />
+    </button>
+    </div>
   )
 }
 
 function PaperRow({ paper }: { paper: Paper }): ReactNode {
   const openPaper = useStore((s) => s.openPaper)
   const { highlightCount, venueChip, tagChip } = usePaperMeta(paper)
+  const { menu, dragProps } = usePaperMenu(paper)
   return (
-    <button type="button" onClick={() => openPaper(paper.id)} className="flex w-full items-center gap-4 border-b border-line px-2 py-2.5 text-left hover:bg-hover/60">
+    <>
+    {menu}
+    <button type="button" {...dragProps} onClick={() => openPaper(paper.id)} className="flex w-full items-center gap-4 border-b border-line px-2 py-2.5 text-left hover:bg-hover/60">
       <FileText size={16} className="shrink-0 text-fg-subtle" />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13px] font-medium">{paper.title}</div>
@@ -328,6 +468,7 @@ function PaperRow({ paper }: { paper: Paper }): ReactNode {
       <span className="flex w-10 shrink-0 items-center gap-1 text-[11px] text-fg-subtle"><Highlighter size={12} />{highlightCount}</span>
       <Progress value={paper.progress} />
     </button>
+    </>
   )
 }
 

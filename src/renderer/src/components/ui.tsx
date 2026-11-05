@@ -4,7 +4,7 @@ import { X } from 'lucide-react'
 import type { Swatch } from '@shared/schema'
 import { chipStyle } from '@/lib/colors'
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger'; size?: 'sm' | 'md' }
+type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'destructive'; size?: 'sm' | 'md' }
 
 export function Button({ variant = 'secondary', size = 'md', className, ...rest }: ButtonProps): ReactNode {
   return (
@@ -18,6 +18,7 @@ export function Button({ variant = 'secondary', size = 'md', className, ...rest 
         variant === 'secondary' && 'border border-line bg-surface text-fg hover:bg-hover',
         variant === 'ghost' && 'text-fg-muted hover:bg-hover hover:text-fg',
         variant === 'danger' && 'text-red-600 hover:bg-red-500/10',
+        variant === 'destructive' && 'bg-red-600 text-white hover:bg-red-700',
         className
       )}
     />

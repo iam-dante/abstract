@@ -1,29 +1,18 @@
 import { useState, type ReactNode } from 'react'
 import { clsx } from 'clsx'
-import {
-  ChevronDown,
-  Clock,
-  Folder,
-  Hash,
-  Highlighter,
-  Inbox,
-  Network,
-  PenLine,
-  Plus,
-  Search,
-  Settings as SettingsIcon,
-  SquarePen,
-  Star,
-  Trash2,
-  Cloud,
-  HardDrive
-} from 'lucide-react'
-import type { Swatch } from '@shared/schema'
-import { SWATCHES } from '@shared/schema'
+import { Clock, Cloud, HardDrive, Hash, Highlighter, Inbox, MoreHorizontal, Network, Palette, PenLine, Plus, Search, Settings as SettingsIcon, SquarePen, Star, TextCursorInput, Trash2 } from 'lucide-react'
+import { livePapers, liveProjectIds, liveProjects } from '@shared/library'
+import { PaperId, SWATCHES, type Project, type Swatch } from '@shared/schema'
 import { SWATCH_HEX } from '@/lib/colors'
+import { ProjectGlyph } from '@/lib/projectIcons'
 import { useLibrary, useStore, type Route } from '@/state/store'
 import { TopBar } from '@/components/TopBar'
+import { ContextMenu, type MenuAnchor } from './Menu'
+import { IconPicker } from './IconPicker'
 import { Kbd } from './ui'
+
+export const PAPER_DRAG_TYPE = 'application/x-pyra-paper'
+const PROJECT_DRAG_TYPE = 'application/x-pyra-project'
 
 function Item({
   icon,
@@ -75,36 +64,53 @@ const isScope = (route: Route, kind: string, id?: string): boolean => {
   return true
 }
 
+type ProjectUi = { kind: 'none' } | { kind: 'menu'; project: Project; anchor: MenuAnchor } | { kind: 'icon'; project: Project; anchor: MenuAnchor } | { kind: 'rename'; projectId: Project['id'] }
+
 export function Sidebar(): ReactNode {
   const library = useLibrary()
   const route = useStore((s) => s.route)
   const navigate = useStore((s) => s.navigate)
   const openDialog = useStore((s) => s.openDialog)
   const addProject = useStore((s) => s.addProject)
+  const updateProject = useStore((s) => s.updateProject)
+  const reorderProject = useStore((s) => s.reorderProject)
+  const trashProject = useStore((s) => s.trashProject)
+  const movePaperToProject = useStore((s) => s.movePaperToProject)
+  const notify = useStore((s) => s.notify)
   const saveState = useStore((s) => s.saveState)
-  const [newProject, setNewProject] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [projectUi, setProjectUi] = useState<ProjectUi>({ kind: 'none' })
+  const [dropTarget, setDropTarget] = useState<string | null>(null)
 
-  const countFor = (pred: (p: (typeof library.papers)[number]) => boolean): number => library.papers.filter(pred).length
+  const papers = livePapers(library)
+  const projects = liveProjects(library)
+  const liveIds = liveProjectIds(library)
+  const trashCount = library.papers.filter((p) => p.trashedAt !== null).length + library.projects.filter((p) => p.trashedAt !== null).length
+  const countFor = (pred: (p: (typeof papers)[number]) => boolean): number => papers.filter(pred).length
   const storage = library.settings.storage
 
-  const commitProject = (): void => {
-    const name = newProject?.trim() ?? ''
-    if (name !== '') {
-      const color: Swatch = SWATCHES[library.projects.length % SWATCHES.length] ?? 'blue'
-      const id = addProject(name, color)
-      navigate({ kind: 'library', scope: { kind: 'project', projectId: id } })
+  const openProjectMenu = (project: Project, anchor: MenuAnchor): void => setProjectUi({ kind: 'menu', project, anchor })
+
+  const onProjectDrop = (project: Project, e: React.DragEvent): void => {
+    e.preventDefault()
+    setDropTarget(null)
+    const movingProject = e.dataTransfer.getData(PROJECT_DRAG_TYPE)
+    if (movingProject !== '') {
+      const moving = library.projects.find((p) => p.id === movingProject)
+      if (moving !== undefined) reorderProject(moving.id, project.id)
+      return
     }
-    setNewProject(null)
+    const paperId = PaperId.safeParse(e.dataTransfer.getData(PAPER_DRAG_TYPE))
+    if (paperId.success) {
+      movePaperToProject(paperId.data, project.id)
+      notify(`Added to ${project.name}`)
+    }
   }
 
   return (
     <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-line bg-sidebar">
-      <TopBar className={clsx('justify-between pr-2', window.pyra.platform === 'darwin' ? 'pl-[78px]' : 'pl-3')}>
-        <div className="no-drag flex min-w-0 items-center gap-2 rounded-md px-1 py-1">
-          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] bg-accent text-[11px] font-bold text-white">P</span>
-          <span className="truncate text-[13px] font-semibold">Pyra</span>
-          <ChevronDown size={13} className="shrink-0 text-fg-subtle" />
-        </div>
+      <TopBar className={clsx('justify-between pr-2', window.pyra.platform === 'darwin' ? 'pl-[84px]' : 'pl-4')}>
+        <span className="truncate text-[14px] font-semibold tracking-[-0.01em]">Pyra</span>
         <button type="button" aria-label="New draft" title="New draft" className="no-drag rounded-md p-1 text-fg-muted hover:bg-hover" onClick={() => navigate({ kind: 'newDraft' })}>
           <SquarePen size={15} />
         </button>
@@ -112,7 +118,7 @@ export function Sidebar(): ReactNode {
 
       <nav className="scroll-thin flex-1 overflow-y-auto px-2 pt-2 pb-3">
         <Item icon={<Search size={15} />} label="Search" onClick={() => openDialog({ kind: 'search' })} trailing={<Kbd>⌘K</Kbd>} />
-        <Item icon={<Inbox size={15} />} label="Inbox" count={countFor((p) => p.projectIds.length === 0) || undefined} active={isScope(route, 'inbox')} onClick={() => navigate({ kind: 'library', scope: { kind: 'inbox' } })} />
+        <Item icon={<Inbox size={15} />} label="Inbox" count={countFor((p) => !p.projectIds.some((id) => liveIds.has(id))) || undefined} active={isScope(route, 'inbox')} onClick={() => navigate({ kind: 'library', scope: { kind: 'inbox' } })} />
         <Item icon={<Clock size={15} />} label="Recently read" active={isScope(route, 'recent')} onClick={() => navigate({ kind: 'library', scope: { kind: 'recent' } })} />
         <Item icon={<Star size={15} />} label="Starred" active={isScope(route, 'starred')} onClick={() => navigate({ kind: 'library', scope: { kind: 'starred' } })} />
         <Item icon={<Highlighter size={15} />} label="All highlights" count={library.highlights.length} active={route.kind === 'highlights'} onClick={() => navigate({ kind: 'highlights' })} />
@@ -121,37 +127,72 @@ export function Sidebar(): ReactNode {
 
         <SectionLabel
           action={
-            <button type="button" aria-label="New project" className="rounded p-0.5 hover:bg-hover" onClick={() => setNewProject('')}>
+            <button type="button" aria-label="New project" className="rounded p-0.5 hover:bg-hover" onClick={() => setCreating(true)}>
               <Plus size={13} />
             </button>
           }
         >
           Projects
         </SectionLabel>
-        {library.projects.map((project) => (
-          <Item
-            key={project.id}
-            icon={<Folder size={15} style={{ color: SWATCH_HEX[project.color] }} />}
-            label={project.name}
-            count={countFor((p) => p.projectIds.includes(project.id))}
-            active={isScope(route, 'project', project.id)}
-            onClick={() => navigate({ kind: 'library', scope: { kind: 'project', projectId: project.id } })}
-          />
-        ))}
-        {newProject !== null && (
-          <input
-            autoFocus
-            value={newProject}
-            placeholder="Project name"
-            onChange={(e) => setNewProject(e.target.value)}
-            onBlur={commitProject}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') commitProject()
-              if (e.key === 'Escape') setNewProject(null)
-            }}
-            className="mt-1 h-7 w-full rounded-md border border-accent bg-surface px-2 text-[13px] outline-none"
-          />
-        )}
+        {projects.map((project) => {
+          const active = isScope(route, 'project', project.id)
+          if (projectUi.kind === 'rename' && projectUi.projectId === project.id) {
+            return (
+              <RenameInput
+                key={project.id}
+                initial={project.name}
+                onDone={(name) => {
+                  if (name !== null && name.trim() !== '') updateProject(project.id, { name: name.trim() })
+                  setProjectUi({ kind: 'none' })
+                }}
+              />
+            )
+          }
+          return (
+            <div
+              key={project.id}
+              draggable
+              data-testid={`project-${project.name}`}
+              onDragStart={(e) => {
+                e.dataTransfer.setData(PROJECT_DRAG_TYPE, project.id)
+                e.dataTransfer.effectAllowed = 'move'
+              }}
+              onDragOver={(e) => {
+                if (e.dataTransfer.types.includes(PROJECT_DRAG_TYPE) || e.dataTransfer.types.includes(PAPER_DRAG_TYPE)) {
+                  e.preventDefault()
+                  setDropTarget(project.id)
+                }
+              }}
+              onDragLeave={() => setDropTarget((t) => (t === project.id ? null : t))}
+              onDrop={(e) => onProjectDrop(project, e)}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                openProjectMenu(project, { x: e.clientX, y: e.clientY })
+              }}
+              className={clsx('group relative rounded-md', dropTarget === project.id && 'ring-2 ring-accent/60')}
+            >
+              <Item
+                icon={<ProjectGlyph icon={project.icon} color={project.color} />}
+                label={project.name}
+                count={countFor((p) => p.projectIds.includes(project.id))}
+                active={active}
+                onClick={() => navigate({ kind: 'library', scope: { kind: 'project', projectId: project.id } })}
+              />
+              <button
+                type="button"
+                aria-label={`Options for ${project.name}`}
+                onClick={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect()
+                  openProjectMenu(project, { x: box.left, y: box.bottom + 4 })
+                }}
+                className="absolute top-1/2 right-1 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded bg-sidebar text-fg-muted opacity-0 group-hover:opacity-100 hover:bg-hover focus-visible:opacity-100"
+              >
+                <MoreHorizontal size={13} />
+              </button>
+            </div>
+          )
+        })}
+        {creating && <RenameInput initial="" placeholder="Project name" onDone={createProject} />}
 
         <SectionLabel>Tags</SectionLabel>
         {library.tags.map((tag) => (
@@ -168,7 +209,7 @@ export function Sidebar(): ReactNode {
 
       <div className="border-t border-line px-2 py-2">
         <Item icon={<SettingsIcon size={15} />} label="Settings" onClick={() => openDialog({ kind: 'settings', section: 'appearance' })} />
-        <Item icon={<Trash2 size={15} />} label="Trash" onClick={() => useStore.getState().notify('Trash is empty. Deleted papers are removed immediately.')} />
+        <Item icon={<Trash2 size={15} />} label="Trash" count={trashCount || undefined} active={route.kind === 'trash'} onClick={() => navigate({ kind: 'trash' })} />
         <button
           type="button"
           onClick={() => openDialog({ kind: 'settings', section: 'storage' })}
@@ -176,10 +217,62 @@ export function Sidebar(): ReactNode {
         >
           {storage.kind === 'drive' ? <Cloud size={12} /> : <HardDrive size={12} />}
           <span className="truncate">
-            {saveState === 'error' ? 'Save failed — retrying on next change' : storage.kind === 'drive' ? `Google Drive · ${saveState === 'saving' ? 'syncing…' : 'just now'}` : `Saved on this computer${saveState === 'saving' ? ' · saving…' : ''}`}
+            {saveState === 'error' ? 'Save failed — retrying on next change' : storage.kind === 'drive' ? `Google Drive · ${storage.account}` : `Saved on this computer${saveState === 'saving' ? ' · saving…' : ''}`}
           </span>
         </button>
       </div>
+
+      {projectUi.kind === 'menu' && (
+        <ContextMenu
+          anchor={projectUi.anchor}
+          onClose={() => setProjectUi((ui) => (ui.kind === 'menu' ? { kind: 'none' } : ui))}
+          items={[
+            { kind: 'item', label: 'Open', icon: <ProjectGlyph icon={projectUi.project.icon} color={projectUi.project.color} size={13} />, onSelect: () => navigate({ kind: 'library', scope: { kind: 'project', projectId: projectUi.project.id } }) },
+            { kind: 'item', label: 'Rename', icon: <TextCursorInput size={13} />, onSelect: () => setProjectUi({ kind: 'rename', projectId: projectUi.project.id }) },
+            { kind: 'item', label: 'Change icon and color', icon: <Palette size={13} />, onSelect: () => setProjectUi({ kind: 'icon', project: projectUi.project, anchor: projectUi.anchor }) },
+            { kind: 'separator' },
+            {
+              kind: 'item',
+              label: 'Move to trash',
+              icon: <Trash2 size={13} />,
+              danger: true,
+              onSelect: () => {
+                trashProject(projectUi.project.id)
+                notify(`Moved “${projectUi.project.name}” to trash. Its papers stay in your library.`)
+              }
+            }
+          ]}
+        />
+      )}
+      {projectUi.kind === 'icon' && <IconPicker project={library.projects.find((p) => p.id === projectUi.project.id) ?? projectUi.project} anchor={projectUi.anchor} onClose={() => setProjectUi({ kind: 'none' })} />}
     </aside>
+  )
+
+  function createProject(name: string | null): void {
+    setCreating(false)
+    const trimmed = name?.trim() ?? ''
+    if (trimmed === '') return
+    const color: Swatch = SWATCHES[library.projects.length % SWATCHES.length] ?? 'blue'
+    navigate({ kind: 'library', scope: { kind: 'project', projectId: addProject(trimmed, color) } })
+  }
+}
+
+function RenameInput({ initial, placeholder, onDone }: { initial: string; placeholder?: string; onDone: (value: string | null) => void }): ReactNode {
+  const [value, setValue] = useState(initial)
+  return (
+    <input
+      autoFocus
+      value={value}
+      placeholder={placeholder}
+      aria-label={placeholder ?? 'Project name'}
+      onFocus={(e) => e.currentTarget.select()}
+      onChange={(e) => setValue(e.target.value)}
+      onBlur={() => onDone(value)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onDone(value)
+        if (e.key === 'Escape') onDone(null)
+      }}
+      className="my-0.5 h-7 w-full rounded-md border border-accent bg-surface px-2 text-[13px] outline-none"
+    />
   )
 }

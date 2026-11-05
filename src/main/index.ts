@@ -6,10 +6,12 @@ import { z } from 'zod'
 import { Channel } from '@shared/ipc'
 import { Draft } from '@shared/schema'
 import { createLibraryStore } from './store'
+import { createGoogleDrive } from './google'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const dataRoot = process.env.PYRA_DATA_DIR ?? join(app.getPath('userData'), 'library')
 const store = createLibraryStore(dataRoot)
+const drive = createGoogleDrive({ configDir: dataRoot, libraryDir: dataRoot })
 
 const PdfPaths = z.array(z.string().min(1))
 const PdfFileName = z.string().min(1)
@@ -48,6 +50,19 @@ function registerIpc(): void {
   ipcMain.handle(Channel.saveLibrary, (_event, raw: unknown) => store.save(raw))
   ipcMain.handle(Channel.importPdfs, (_event, raw: unknown) => Promise.all(PdfPaths.parse(raw).map((p) => store.importPdf(p))))
   ipcMain.handle(Channel.readPdf, (_event, raw: unknown) => store.readPdf(PdfFileName.parse(raw)))
+  ipcMain.handle(Channel.deletePdf, (_event, raw: unknown) => store.deletePdf(PdfFileName.parse(raw)))
+
+  ipcMain.handle(Channel.driveStatus, () => drive.status())
+  ipcMain.handle(Channel.driveConnect, () => drive.connect())
+  ipcMain.handle(Channel.driveSync, () => drive.sync())
+  ipcMain.handle(Channel.driveDisconnect, () => drive.disconnect())
+  ipcMain.handle(Channel.driveImportClient, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const options = { title: 'Choose the OAuth client file from Google Cloud', filters: [{ name: 'JSON', extensions: ['json'] }], properties: ['openFile'] as Array<'openFile'> }
+    const result = win === null ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(win, options)
+    const path = result.filePaths[0]
+    return result.canceled || path === undefined ? null : drive.importClient(path)
+  })
 
   ipcMain.handle(Channel.pickPdfs, async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender)

@@ -20,7 +20,8 @@ const longformer: Paper = {
   pageCount: 0,
   notes: '',
   addedAt: 0,
-  lastOpenedAt: null
+  lastOpenedAt: null,
+  trashedAt: null
 }
 
 describe('citedKeys', () => {

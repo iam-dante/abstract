@@ -25,11 +25,17 @@ export type HighlightColor = z.infer<typeof HighlightColor>
 export const ReadingStatus = z.enum(['unread', 'reading', 'finished'])
 export type ReadingStatus = z.infer<typeof ReadingStatus>
 
+export const PROJECT_ICONS = ['folder', 'book', 'brain', 'flask', 'atom', 'eye', 'sparkles', 'graduation', 'code', 'globe', 'microscope', 'lightbulb', 'rocket', 'layers', 'network', 'pen'] as const
+export const ProjectIcon = z.enum(PROJECT_ICONS)
+export type ProjectIcon = z.infer<typeof ProjectIcon>
+
 export const Project = z.object({
   id: ProjectId,
   name: z.string(),
   description: z.string(),
-  color: Swatch
+  color: Swatch,
+  icon: ProjectIcon.default('folder'),
+  trashedAt: z.number().nullable().default(null)
 })
 export type Project = z.infer<typeof Project>
 
@@ -53,7 +59,8 @@ export const Paper = z.object({
   pageCount: z.number().int().nonnegative(),
   notes: z.string(),
   addedAt: z.number(),
-  lastOpenedAt: z.number().nullable()
+  lastOpenedAt: z.number().nullable(),
+  trashedAt: z.number().nullable().default(null)
 })
 export type Paper = z.infer<typeof Paper>
 
@@ -95,6 +102,8 @@ export const Settings = z.object({
   accent: Swatch,
   readingFont: ReadingFont,
   pageTint: PageTint,
+  paperTheme: z.enum(['light', 'dark']).default('light'),
+  readerPanelWidth: z.number().min(280).max(900).default(440),
   highlightLabels: z.record(HighlightColor, z.string()),
   storage: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('local') }),

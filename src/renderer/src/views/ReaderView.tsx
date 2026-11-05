@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { ChevronLeft, Copy, Folder, Link2, Minus, PanelRight, Plus, Quote, StickyNote, Trash2, FileWarning, Upload } from 'lucide-react'
+import { ChevronLeft, Copy, Folder, Link2, Minus, Moon, PanelRight, Plus, Quote, StickyNote, Sun, Trash2, FileWarning, Upload } from 'lucide-react'
+import { clsx } from 'clsx'
+import { cleanQuote } from '@shared/library'
 import { HIGHLIGHT_COLORS, type HighlightColor, type HighlightId, type Paper } from '@shared/schema'
 import { highlightsFor } from '@shared/library'
 import { HIGHLIGHT_HEX } from '@/lib/colors'
@@ -39,6 +41,9 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
   const [popover, setPopover] = useState<Popover>(null)
   const [active, setActive] = useState<HighlightId | null>(focus)
   const viewer = useRef<PdfViewerHandle>(null)
+  const updateSettings = useStore((s) => s.updateSettings)
+  const paperTheme = library.settings.paperTheme
+  const [panelWidth, setPanelWidth] = useState(library.settings.readerPanelWidth)
   const progressRef = useRef(paper.progress)
 
   const highlights = highlightsFor(library, paper.id)
@@ -101,18 +106,17 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
   const createHighlight = (color: HighlightColor): HighlightId | null => {
     if (popover?.kind !== 'selection') return null
     const { selection } = popover
-    const id = addHighlight({ paperId: paper.id, page: selection.page, rects: selection.rects, text: selection.text, color })
+    const id = addHighlight({ paperId: paper.id, page: selection.page, rects: selection.rects, text: cleanQuote(selection.text), color })
     window.getSelection()?.removeAllRanges()
     setPopover(null)
     setActive(id)
     return id
   }
 
-  const citeSelection = async (): Promise<void> => {
+  const citeSelection = (): void => {
     if (popover?.kind !== 'selection') return
-    const quote = popover.selection.text
-    await navigator.clipboard.writeText(`\`\`${quote}'' \\cite{${paper.citeKey}}`)
-    notify(`Copied quote with \\cite{${paper.citeKey}} — paste it into a draft`)
+    openDialog({ kind: 'citeInDraft', text: popover.selection.text, citeKey: paper.citeKey })
+    window.getSelection()?.removeAllRanges()
     setPopover(null)
   }
 
@@ -123,7 +127,7 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
   }
 
   return (
-    <div className="flex h-full min-w-0 flex-1">
+    <div className={clsx('flex h-full min-w-0 flex-1', paperTheme === 'dark' && 'paper-dark')}>
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar className="justify-between px-3">
           <div className="no-drag flex min-w-0 items-center gap-1 text-[13px] text-fg-muted">
@@ -131,9 +135,9 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
               <ChevronLeft size={16} />
             </IconButton>
             {project !== undefined && (
-              <button type="button" className="flex items-center gap-1 rounded px-1 hover:bg-hover" onClick={() => navigate({ kind: 'library', scope: { kind: 'project', projectId: project.id } })}>
-                <Folder size={13} />
-                {project.name}
+              <button type="button" className="flex max-w-[40%] shrink-0 items-center gap-1 rounded px-1 whitespace-nowrap hover:bg-hover" onClick={() => navigate({ kind: 'library', scope: { kind: 'project', projectId: project.id } })}>
+                <Folder size={13} className="shrink-0" />
+                <span className="truncate">{project.name}</span>
               </button>
             )}
             <span className="text-fg-subtle">/</span>
@@ -152,6 +156,14 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
             <span className="ml-2 w-14 text-center tabular-nums" data-testid="page-indicator">
               {page} / {doc?.numPages ?? paper.pageCount}
             </span>
+            <div className="mr-1 flex items-center rounded-md border border-line p-0.5" role="group" aria-label="Paper theme">
+              <IconButton label="Light paper" aria-pressed={paperTheme === 'light'} className={clsx('h-6 min-w-6', paperTheme === 'light' && 'bg-muted text-fg')} onClick={() => updateSettings({ paperTheme: 'light' })}>
+                <Sun size={13} />
+              </IconButton>
+              <IconButton label="Dark paper" aria-pressed={paperTheme === 'dark'} className={clsx('h-6 min-w-6', paperTheme === 'dark' && 'bg-muted text-fg')} onClick={() => updateSettings({ paperTheme: 'dark' })}>
+                <Moon size={13} />
+              </IconButton>
+            </div>
             <IconButton label="Toggle notes panel" onClick={() => setPanelOpen((o) => !o)} className={panelOpen ? 'text-accent' : ''}>
               <PanelRight size={15} />
             </IconButton>
@@ -206,7 +218,7 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
                 const id = createHighlight('blue')
                 if (id !== null) openDialog({ kind: 'linkPaper', highlightId: id })
               }}
-              onCite={() => void citeSelection()}
+              onCite={citeSelection}
               onCopy={() => {
                 void navigator.clipboard.writeText(popover.selection.text)
                 notify('Copied')
@@ -218,8 +230,10 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
         </div>
       </div>
 
+      {panelOpen && <PanelResizer width={panelWidth} onResize={setPanelWidth} onCommit={(w) => updateSettings({ readerPanelWidth: w })} />}
       {panelOpen && (
         <NotesPanel
+          width={panelWidth}
           paper={paper}
           highlights={highlights}
           active={active}
@@ -319,6 +333,57 @@ function HighlightPopover({ id, anchor, onClose }: { id: HighlightId; anchor: { 
         onChange={(e) => update(id, { comment: e.target.value })}
         className="mt-1.5 h-16 w-full resize-none rounded-md border border-line bg-app p-2 text-[12px] outline-none focus:border-accent"
       />
+    </div>
+  )
+}
+
+const MIN_PANEL = 300
+const MIN_PDF = 360
+
+function PanelResizer({ width, onResize, onCommit }: { width: number; onResize: (w: number) => void; onCommit: (w: number) => void }): ReactNode {
+  const clamp = (w: number): number => Math.round(Math.min(Math.max(w, MIN_PANEL), Math.min(900, window.innerWidth - 232 - MIN_PDF)))
+  const start = (e: React.PointerEvent<HTMLDivElement>): void => {
+    e.preventDefault()
+    const startX = e.clientX
+    const startWidth = width
+    let latest = width
+    const move = (ev: PointerEvent): void => {
+      latest = clamp(startWidth + (startX - ev.clientX))
+      onResize(latest)
+    }
+    const up = (): void => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      document.body.style.cursor = ''
+      onCommit(latest)
+    }
+    document.body.style.cursor = 'col-resize'
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Resize notes panel"
+      aria-valuenow={width}
+      tabIndex={0}
+      onPointerDown={start}
+      onDoubleClick={() => {
+        onResize(440)
+        onCommit(440)
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          const next = clamp(width + (e.key === 'ArrowLeft' ? 24 : -24))
+          onResize(next)
+          onCommit(next)
+        }
+      }}
+      className="group relative z-10 -mx-1 w-2 shrink-0 cursor-col-resize outline-none"
+      data-testid="panel-resizer"
+    >
+      <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-line transition-colors group-hover:w-0.5 group-hover:bg-accent group-focus-visible:bg-accent" />
     </div>
   )
 }

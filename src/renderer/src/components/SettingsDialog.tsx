@@ -1,4 +1,5 @@
-import { type ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
+import { timeAgo } from '@/lib/time'
 import { clsx } from 'clsx'
 import { Check, Cloud, HardDrive, Highlighter, Keyboard, Link2, Lock, Monitor, Moon, Palette, BookOpen, Sun, X } from 'lucide-react'
 import { HIGHLIGHT_COLORS, SWATCHES, type Settings } from '@shared/schema'
@@ -257,6 +258,7 @@ function Storage(): ReactNode {
           </button>
         </div>
       </Group>
+      {drive !== null && <DriveConnected />}
       <Group title="Library contents">
         <div className="grid grid-cols-3 gap-3 text-[12px]">
           {[
@@ -275,6 +277,38 @@ function Storage(): ReactNode {
         <Lock size={12} /> Pyra never sends your papers anywhere unless you turn on sync.
       </p>
     </>
+  )
+}
+
+function DriveConnected(): ReactNode {
+  const drive = useStore((s) => s.drive)
+  const refreshDrive = useStore((s) => s.refreshDrive)
+  const syncDrive = useStore((s) => s.syncDrive)
+  const disconnectDrive = useStore((s) => s.disconnectDrive)
+  useEffect(() => {
+    void refreshDrive()
+  }, [refreshDrive])
+  const lastSync = drive.status?.lastSync ?? null
+  return (
+    <Group title="Google Drive">
+      <div className="flex items-center gap-3 rounded-lg border border-line p-3">
+        <Cloud size={18} className="text-accent" />
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[13px] font-medium">{drive.status?.account ?? 'Checking…'}</div>
+          <div className="text-[12px] text-fg-muted">
+            {drive.status?.folder ?? 'My Drive / Pyra'} · {drive.busy === 'syncing' ? 'syncing…' : lastSync === null ? 'not synced yet' : `synced ${timeAgo(lastSync)}`}
+          </div>
+        </div>
+        <Button size="sm" disabled={drive.busy !== 'idle'} onClick={() => void syncDrive()}>
+          Sync now
+        </Button>
+        <Button size="sm" variant="danger" onClick={() => void disconnectDrive()}>
+          Disconnect
+        </Button>
+      </div>
+      {drive.error !== null && <p className="mt-2 text-[12px] text-red-600" role="alert">{drive.error}</p>}
+      <p className="mt-2 text-[12px] text-fg-subtle">Changes upload automatically about 15 seconds after you stop editing.</p>
+    </Group>
   )
 }
 

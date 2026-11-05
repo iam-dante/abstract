@@ -1,4 +1,4 @@
-import { copyFile, mkdir, readFile, rename, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
 import { PDFDocument } from 'pdf-lib'
 import { nanoid } from 'nanoid'
@@ -10,6 +10,7 @@ export type LibraryStore = {
   save: (raw: unknown) => Promise<void>
   importPdf: (sourcePath: string) => Promise<ImportedPdf>
   readPdf: (pdfFile: string) => Promise<Uint8Array>
+  deletePdf: (pdfFile: string) => Promise<void>
 }
 
 export function createLibraryStore(root: string): LibraryStore {
@@ -74,6 +75,10 @@ export function createLibraryStore(root: string): LibraryStore {
 
     async readPdf(pdfFile) {
       return new Uint8Array(await readFile(resolvePdf(pdfFile)))
+    },
+
+    async deletePdf(pdfFile) {
+      await rm(resolvePdf(pdfFile), { force: true })
     }
   }
 }
