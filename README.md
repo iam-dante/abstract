@@ -82,7 +82,7 @@ If Electron reports a missing binary, run `node -e "require('electron')"` once. 
 | `npm start` | Runs the built app from `out/`. |
 | `npm run typecheck` | Type-checks the Node side and the browser side separately. |
 | `npm test` | Runs the Vitest unit tests (91 tests). |
-| `npm run test:e2e` | Builds the app and drives it with Playwright (35 tests). The writing tests compile real PDFs, so they need Tectonic. |
+| `npm run test:e2e` | Builds the app and drives it with Playwright (37 tests). The writing tests compile real PDFs, so they need Tectonic. |
 | `npm run screens` | Builds the app and retakes the screenshots in `docs/screens/` using the demo library and the real Attention paper. Needs the internet. |
 | `npm run package` | Builds an unpacked app in `dist/` with electron-builder. |
 | `npm run dist` | Builds installers (DMG on macOS, NSIS on Windows, AppImage on Linux). |

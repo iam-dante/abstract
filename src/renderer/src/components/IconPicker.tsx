@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { clsx } from 'clsx'
 import { PROJECT_ICONS, SWATCHES, type Project } from '@shared/schema'
 import { SWATCH_HEX } from '@/lib/colors'
@@ -25,7 +26,7 @@ export function IconPicker({ project, anchor, onClose }: { project: Project; anc
     }
   }, [onClose])
 
-  return (
+  return createPortal(
     <div
       ref={ref}
       role="dialog"
@@ -62,6 +63,7 @@ export function IconPicker({ project, anchor, onClose }: { project: Project; anc
           />
         ))}
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

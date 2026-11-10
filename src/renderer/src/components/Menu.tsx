@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { clsx } from 'clsx'
 
 export type MenuItem = { kind: 'item'; label: string; icon?: ReactNode; danger?: boolean; onSelect: () => void } | { kind: 'separator' }
@@ -33,7 +34,9 @@ export function ContextMenu({ anchor, items, onClose }: { anchor: MenuAnchor; it
     }
   }, [onClose])
 
-  return (
+  // Rendered into <body>: a fixed element inside a transformed or animated ancestor (a lifted
+  // card, a list that fades in) would otherwise be placed relative to that ancestor.
+  return createPortal(
     <div ref={ref} role="menu" style={{ left: pos.x, top: pos.y }} className="pop-in fixed z-[70] min-w-[200px] rounded-xl bg-surface/95 p-1 shadow-xl backdrop-blur-xl">
       {items.map((item, i) =>
         item.kind === 'separator' ? (
@@ -54,6 +57,7 @@ export function ContextMenu({ anchor, items, onClose }: { anchor: MenuAnchor; it
           </button>
         )
       )}
-    </div>
+    </div>,
+    document.body
   )
 }

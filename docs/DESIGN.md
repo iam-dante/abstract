@@ -61,4 +61,5 @@ Utility classes: `.pop-in` (220 ms), `.fade-in`, `.stagger` (children rise in 30
 - **Buttons.** Primary buttons are a flat accent blue with white text. Secondary buttons are white surfaces with `shadow-xs`.
 - **Tabs and toggles.** Status filters are plain text tabs; the active one gets a muted fill. Grid and list, zoom and paper theme use a small bordered group (`segmentedClass` in `components/ui.tsx`).
 - **Cards.** White surface, `shadow-xs`, 14 px radius, a sunken thumbnail well, and a `.lift` on hover.
+- **Menus, pickers and dialogs** render into `<body>` through a React portal. A fixed-position element inside a transformed or animated ancestor (a card that lifts on hover, a list that fades in) would otherwise be placed relative to that ancestor instead of the window. Entrance animations use fill-mode `backwards`, so they leave no lasting transform behind.
 - **Toasts.** A dark box at the bottom center, inverted in dark mode.
