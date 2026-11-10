@@ -13,7 +13,7 @@ const draft = (content = 'valid') => Draft.parse({
 })
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), 'pyra-compiler-'))
+  root = await mkdtemp(join(tmpdir(), 'abstract-compiler-'))
   const executable = join(root, 'tectonic')
   await writeFile(executable, `#!${process.execPath}
 const fs = require('node:fs');

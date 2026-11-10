@@ -58,10 +58,10 @@ Refer to it as Equation~\eqref{eq:softmax}. Press Cmd+E to build equations visua
 
 \section{Citing papers}
 Type @ followed by an author or title word, pick a paper, and press Enter.
-Pyra writes the citation and builds references.bib for you when you compile.
+Abstract writes the citation and builds references.bib for you when you compile.
 
 \section{Figures and tables}
-Click \textbf{Image} in the toolbar, or drag a picture onto the editor. Pyra copies it into
+Click \textbf{Image} in the toolbar, or drag a picture onto the editor. Abstract copies it into
 \texttt{figures/} and writes the figure code. Table~\ref{tab:example} shows a table.
 
 \begin{table}[ht]

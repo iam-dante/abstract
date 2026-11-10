@@ -1,7 +1,7 @@
-import type { PyraApi } from '../shared/ipc'
+import type { AbstractApi } from '../shared/ipc'
 
 declare global {
   interface Window {
-    pyra: PyraApi
+    abstractApp: AbstractApi
   }
 }

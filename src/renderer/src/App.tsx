@@ -16,6 +16,7 @@ import { GraphView } from '@/views/GraphView'
 import { TrashView } from '@/views/TrashView'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { CiteInDraftDialog } from '@/components/CiteInDraftDialog'
+import { WelcomeGuide } from '@/components/WelcomeGuide'
 
 export function App(): ReactNode {
   const loaded = useStore((s) => s.library !== null)
@@ -60,7 +61,7 @@ export function App(): ReactNode {
     return (
       <div className="flex h-full items-center justify-center p-10 text-center">
         <div>
-          <h1 className="text-[16px] font-semibold">Pyra could not open your library</h1>
+          <h1 className="text-[16px] font-semibold">Abstract could not open your library</h1>
           <p className="mt-2 max-w-md text-[13px] text-fg-muted">{loadError}</p>
         </div>
       </div>
@@ -119,6 +120,8 @@ function Dialogs(): ReactNode {
       return <LinkPaperDialog highlightId={dialog.highlightId} />
     case 'search':
       return <SearchDialog />
+    case 'guide':
+      return <WelcomeGuide />
     case 'citeInDraft':
       return <CiteInDraftDialog text={dialog.text} citeKey={dialog.citeKey} />
     case 'confirm':
@@ -134,7 +137,7 @@ function Toast(): ReactNode {
   const toast = useStore((s) => s.toast)
   if (toast === null) return null
   return (
-    <div key={toast.id} role="status" className="pop-in fixed bottom-5 left-1/2 z-[60] -translate-x-1/2 rounded-lg bg-neutral-900 px-3.5 py-2 text-[12px] text-white shadow-xl dark:bg-neutral-100 dark:text-neutral-900">
+    <div key={toast.id} role="status" className="pop-in fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-md bg-[#111]/92 px-3.5 py-2 text-[12.5px] font-medium text-white shadow-xl backdrop-blur-md dark:bg-[#f4f3f1]/95 dark:text-[#111]">
       {toast.text}
     </div>
   )

@@ -18,8 +18,8 @@ type Saved = {
 const saved = async (): Promise<Saved> => JSON.parse(await readFile(join(dataDir, 'library.json'), 'utf8')) as Saved
 
 test.beforeAll(async () => {
-  dataDir = await mkdtemp(join(tmpdir(), 'pyra-e2e-'))
-  app = await electron.launch({ args: ['out/main/index.js'], env: { ...process.env, PYRA_DATA_DIR: dataDir } })
+  dataDir = await mkdtemp(join(tmpdir(), 'abstract-e2e-'))
+  app = await electron.launch({ args: ['out/main/index.js'], env: { ...process.env, ABSTRACT_DATA_DIR: dataDir, ABSTRACT_SEED: 'demo' } })
   page = await app.firstWindow()
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.locator('main').getByLabel('Project name')).toHaveValue('Sparse Attention Thesis')
@@ -32,7 +32,7 @@ test.afterAll(async () => {
 
 test('sidebar top bar has no app name, logo or dropdown', async () => {
   const top = page.locator('aside header').first()
-  await expect(top).not.toContainText('Pyra')
+  await expect(top).not.toContainText('Abstract')
   await expect(top.locator('svg')).toHaveCount(1)
 })
 

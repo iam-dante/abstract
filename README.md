@@ -1,8 +1,6 @@
-# Pyra
+# Abstract
 
-Pyra is a desktop app for reading research papers. You import PDFs, highlight passages, link ideas between papers, and write LaTeX drafts that cite your library. Everything stays on your computer.
-
-The app implements the "Marginalia — Paper Reader" Figma design. See [docs/DESIGN_MAP.md](docs/DESIGN_MAP.md) for how each of the 13 Figma screens maps to code.
+Abstract is a desktop app for reading and writing research. You import PDFs, highlight passages, link ideas between papers, and write LaTeX drafts that cite your library. Everything stays on your computer, and one backup file carries all of it to a new one.
 
 ![Library](docs/screens/01-library.png)
 
@@ -11,26 +9,36 @@ The app implements the "Marginalia — Paper Reader" Figma design. See [docs/DES
 - **Organize papers.** Group papers into projects and tags. Filter by reading status (unread, reading, finished). Search by title, author, venue or cite key. Switch between grid and list views.
 - **Manage projects.** Right-click a project, or click its **⋯** button, to rename it, change its icon and color, or move it to the trash. Drag projects to reorder them. Drag a paper card onto a project to add it there. On a project page, click the title or description to edit it, and click the icon to pick a new one.
 - **Use the trash.** Moving a paper or project to the trash hides it everywhere. Open **Trash** in the sidebar to restore items, delete them forever, or empty the trash.
-- **Import PDFs.** Click **Add papers**, press `⌘O`, or drop PDF files onto the window. Pyra copies each file into your library and reads the title, authors and page count from the PDF metadata.
+- **Import PDFs.** Click **Add papers**, press `⌘O`, or drop PDF files onto the window. Abstract copies each file into your library and reads the title, authors and page count from the PDF metadata.
 - **Read and highlight.** The reader renders PDFs with pdf.js and a selectable text layer. Select text to open the toolbar. Pick one of five colors, or press `1` to `5`. A highlight covers only the words you drag across, even when the drag ends between lines. Pages open at **Fit** width and render at twice screen resolution or better.
 - **Read in light or dark.** The sun and moon buttons in the reader switch only the paper between light and dark. The rest of the app keeps its own theme.
-- **Resize the reader.** Drag the line between the PDF and the notes panel. Double-click it to reset. Pyra remembers the width.
-- **Take notes.** Each paper has reading notes with headings and lists. Each highlight can have its own comment.
+- **Resize the reader.** Drag the line between the PDF and the notes panel. Double-click it to reset. Abstract remembers the width.
+- **Take notes.** Each paper has reading notes with headings and lists. Each highlight can have its own comment. When you click away from a note, Abstract tidies it: spaces at the ends of lines and extra empty lines left by pressing Enter are removed.
+- **Tag while you read.** In the reader's notes panel, click **+** next to **Tags** to add a tag. Type to find an existing tag, or type a new name and press Enter to create it. Click the **×** on a tag to remove it. New tags appear in the sidebar right away.
 - **Link ideas.** Choose **Link to paper** on a selection to connect it to another paper. Linked papers show a peek card and appear in that paper's backlinks. The knowledge graph draws every link.
 - **Cite while you write.** In a draft, type `@` and part of an author, title word or year, for example `@beltagy` or `@flash`. Use the arrow keys and press Enter to insert `\cite{key}`. Inside `\cite{` the same search works for each key. In the reader, **Cite in draft** adds the selected passage to a draft as a quote with its citation. Line breaks and hyphenation from the PDF are cleaned up first.
 - **Write in LaTeX with two previews.** **Live preview** updates as you type and lays your paper out on real pages, using your paper size, font size, margins and column count, with page numbers. **PDF** is the exact output, compiled with a real TeX engine (Tectonic) a few seconds after you stop typing or when you press `⌘S`.
 - **See where pages break while you write.** The editor shows "Page 1", "Page 2", and "Page 3" dividers, and the status bar shows the cursor's page. Click **Insert page break** in the toolbar to start a new page. Double-click the preview or the PDF to jump to the source, or click the target button to find the cursor in the output. Live-preview boundaries are estimates. The PDF uses the compiled page locations and marks itself as out of date after an edit.
-- **Add images.** Click **Image** in the toolbar, drag pictures onto the editor, or paste a screenshot. Pyra copies the file into the draft's `figures/` folder and writes the `figure` code with a caption and label.
+- **Add images.** Click **Image** in the toolbar, drag pictures onto the editor, or paste a screenshot. Abstract copies the file into the draft's `figures/` folder and writes the `figure` code with a caption and label.
 - **Get help as you type.** Type `\` for command suggestions and `\begin{` for environments that close themselves. `\ref{` suggests your labels and `\includegraphics{` suggests your images. The **Problems** tab lists mistakes in plain English, such as an unmatched brace, a missing label or an unknown command, and clicking one jumps to the line.
 - **Start easily.** New users get a **Getting started** template that teaches the basics inside a real document. The **Guide** tab has a clickable cheat sheet and a citation picker. The toolbar inserts headings, lists, links, footnotes, tables (with a size picker) and equations (with the equation builder). It adds missing package declarations for these snippets, such as `booktabs` for table rules and `hyperref` for links.
 - **Export.** Save the compiled PDF, a PDF of the live preview (no TeX needed), or the whole LaTeX project folder with images and a generated `references.bib`.
+- **Move to a new computer.** In **Settings → Storage & backup**, click **Save backup…** to get one zip file with every paper, highlight, note, project and draft, including images. On the new computer, click **Restore from backup…**, or just put the zip in `Documents/Abstract` before you open Abstract for the first time. See [Moving to another computer](#moving-to-another-computer).
 - **Customize.** Settings cover light, dark and system themes, eight accent colors, reading font, page tint, and highlight color labels.
 
-| Reader with selection toolbar | LaTeX editor with live preview |
+| Reader with notes | Selecting text |
 | --- | --- |
-| ![Reader](docs/screens/03-selection.png) | ![Editor](docs/screens/08-editor.png) |
-| Dark paper with a resized notes panel | Citing with `@` |
-| ![Dark paper](docs/screens/17-paper-dark.png) | ![Cite](docs/screens/19-at-cite.png) |
+| ![Reader](docs/screens/02-reader.png) | ![Selection](docs/screens/03-selection.png) |
+| LaTeX editor with live preview | Citing with `@` |
+| ![Editor](docs/screens/08-editor.png) | ![Cite](docs/screens/19-at-cite.png) |
+| Storage & backup | Dark mode |
+| ![Backup](docs/screens/12-storage.png) | ![Dark](docs/screens/20-dark-reader.png) |
+| Tagging a paper while reading | |
+| ![Tags](docs/screens/06-tags.png) | |
+
+## Design
+
+The interface borrows from the quiet style of [Stageshow](https://benji.org/stageshow): a warm off-white canvas, Inter throughout, small corners, hairline edges, soft layered shadows, and short spring motion. Inter is bundled, so the app looks the same on every computer and works offline. [docs/DESIGN.md](docs/DESIGN.md) lists the tokens and the rules behind them.
 
 ## Run it
 
@@ -39,7 +47,6 @@ For the exact PDF in the writing view, install Tectonic once:
 ```bash
 brew install tectonic
 ```
-
 
 You need Node.js 20.19 or later, or 22.12 or later. The project was built with Node 24.2 and npm 11.
 
@@ -55,7 +62,7 @@ You need Node.js 20.19 or later, or 22.12 or later. The project was built with N
    npm run dev
    ```
 
-The first launch creates a sample library with ten papers, two demo PDFs, four highlights and one thesis draft. The demo PDFs are short paraphrases written for this app. They are not the original papers.
+The first launch creates a small starter library: one demo paper with a few highlights and an example draft. To try the app with sample data (ten papers, two demo PDFs, four highlights and one thesis draft), start it with `ABSTRACT_SEED=demo`. The demo PDFs are short paraphrases written for this app. They are not the original papers.
 
 If Electron reports a missing binary, run `node -e "require('electron')"` once. Electron 45 downloads its binary on first use.
 
@@ -67,22 +74,51 @@ If Electron reports a missing binary, run `node -e "require('electron')"` once. 
 | `npm run build` | Builds main, preload and renderer into `out/`. |
 | `npm start` | Runs the built app from `out/`. |
 | `npm run typecheck` | Type-checks the Node side and the browser side separately. |
-| `npm test` | Runs the Vitest unit tests (41 tests). |
-| `npm run test:e2e` | Builds the app and drives it with Playwright. The writing tests compile real PDFs, so they need Tectonic. |
+| `npm test` | Runs the Vitest unit tests (86 tests). |
+| `npm run test:e2e` | Builds the app and drives it with Playwright (32 tests). The writing tests compile real PDFs, so they need Tectonic. |
+| `npm run screens` | Builds the app and retakes the screenshots in `docs/screens/`. |
 | `npm run package` | Builds an unpacked app in `dist/` with electron-builder. |
 | `npm run dist` | Builds installers (DMG on macOS, NSIS on Windows, AppImage on Linux). |
 
 ## Where your data lives
 
-Pyra stores the library in the Electron `userData` folder:
+Abstract stores the library in a folder in your Documents:
 
-- macOS: `~/Library/Application Support/Pyra/library/`
-- Windows: `%APPDATA%\Pyra\library\`
-- Linux: `~/.config/Pyra/library/`
+- macOS and Linux: `~/Documents/Abstract/`
+- Windows: `%USERPROFILE%\Documents\Abstract\`
 
-The folder holds `library.json` (papers, highlights, notes, drafts, settings) and a `papers/` folder with the PDF files. If you connect Google Drive, it also holds the encrypted login and sync state. To use a different folder, set `PYRA_DATA_DIR` before you start the app. The end-to-end tests use this to run against a temporary library.
+It works like a small local database. Every change is saved there automatically, a moment after you make it.
 
-To reset to the sample library, quit the app and delete the `library` folder.
+| Path | What it holds |
+| --- | --- |
+| `library.json` | Projects, tags, papers, highlights, notes, links, drafts and settings |
+| `papers/` | A copy of every PDF you add |
+| `drafts/` | Images and other files used by your drafts |
+| `builds/` | Compiled PDFs. A cache that is rebuilt when needed |
+| `google-*.json`, `google-auth.bin` | Google Drive settings and the encrypted login, if you connect Drive |
+
+The folder is outside the app's own support folder, so deleting or reinstalling the app does not touch it. When you install Abstract again, it opens the same library. Older versions kept the library in the Electron `userData` folder (`~/Library/Application Support/Abstract/library/` on macOS). On first start, Abstract moves that library to the new folder.
+
+To use a different folder, set `ABSTRACT_DATA_DIR` before you start the app. The end-to-end tests use this to run against a temporary library. To reset to a fresh library, quit the app and delete the `Abstract` folder in Documents.
+
+## Moving to another computer
+
+1. On the old computer, open **Settings → Storage & backup** and click **Save backup…**. Abstract saves one file, for example `Abstract backup 2026-11-10.zip`.
+2. Copy the zip to the new computer with a USB drive, AirDrop, or any cloud folder.
+3. On the new computer, install Abstract. Then do one of these:
+   - **Before the first start:** create the folder `Documents/Abstract` and put the zip inside. Open Abstract. It finds the backup, restores it, and says "Welcome back".
+   - **After the app is already running:** open **Settings → Storage & backup**, click **Restore from backup…**, and choose the zip. Abstract shows what the backup holds before it replaces anything.
+
+A restore never deletes your current library. It is moved to a folder named `Abstract (before restore <date>)` next to the library folder, so you can go back by hand.
+
+What a backup leaves out:
+
+- **Compiled PDFs** in `builds/`. Abstract compiles them again when you open a draft.
+- **The Google Drive login.** It is encrypted with the old computer's keychain and cannot be read anywhere else. Connect Drive again on the new computer.
+
+A backup is an ordinary zip file. You can open it to check its contents. The `abstract-backup.json` file inside records when it was made and how many papers, highlights, projects and drafts it holds.
+
+Copying the whole `Documents/Abstract` folder to the new computer also works.
 
 ## Keyboard shortcuts
 
@@ -107,15 +143,17 @@ On Windows and Linux, use `Ctrl` instead of `⌘`.
 
 ## Known limits
 
-- **Google Drive needs your own OAuth client.** Sign-in happens in your browser and sync uploads to a "Pyra" folder. You must first create a free Google OAuth client and load it in settings. Sync is one-way upload for now. See [docs/GOOGLE_DRIVE.md](docs/GOOGLE_DRIVE.md).
+- **Google Drive needs your own OAuth client.** Sign-in happens in your browser and sync uploads to a "Abstract" folder. You must first create a free Google OAuth client and load it in settings. Sync is one-way upload for now. See [docs/GOOGLE_DRIVE.md](docs/GOOGLE_DRIVE.md).
 - **Only PDF import works.** The design mentions EPUB, DOCX, HTML and Markdown. These formats are not implemented.
 - **The live preview is an approximation.** It renders common LaTeX commands but ignores custom macros and most packages. Page breaks can differ from the PDF, and footnotes collect at the end. Use the **PDF** tab for the exact result.
-- **The PDF tab needs a TeX engine.** Pyra uses Tectonic if it is installed (`brew install tectonic`), or `latexmk` from TeX Live or MacTeX. The first compile downloads the packages your paper uses, so it needs the internet once.
+- **The PDF tab needs a TeX engine.** Abstract uses Tectonic if it is installed (`brew install tectonic`), or `latexmk` from TeX Live or MacTeX. The first compile downloads the packages your paper uses, so it needs the internet once.
 - **Citation metadata is not fetched online.** Titles and authors come from the PDF's own metadata. You can edit the title in the Add papers dialog.
 - **Cancelled imports leave files behind.** If you cancel the Add papers dialog, the copied PDFs stay in `papers/`.
+- **Backups are full copies.** Each backup holds every PDF, so its size is close to the size of your `papers/` folder. There is no incremental or scheduled backup yet.
 
 ## Learn more
 
-- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the processes, data model and storage fit together.
-- [docs/DESIGN_MAP.md](docs/DESIGN_MAP.md) maps each Figma screen to its implementation and notes the differences.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how the processes, data model, storage and backups fit together.
+- [docs/DESIGN.md](docs/DESIGN.md) describes the design language: color, type, shape and motion.
+- [docs/DESIGN_MAP.md](docs/DESIGN_MAP.md) maps each screen of the original Figma file to its implementation and notes the differences.
 - [docs/GOOGLE_DRIVE.md](docs/GOOGLE_DRIVE.md) describes what Drive sync needs before it can work.

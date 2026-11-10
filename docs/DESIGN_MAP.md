@@ -1,5 +1,7 @@
 # Figma screens and their implementation
 
+> **Visual style.** The layout and features below come from the Figma file. The visual style (colors, type, shadows, motion) was later redone after [Stageshow](https://benji.org/stageshow). See [DESIGN.md](DESIGN.md). Screenshots in `docs/screens/` show the current style.
+
 This page maps each frame in the Figma file "Marginalia — Paper Reader" (page **Screens — Light**) to the code that implements it. It also lists where the app differs from the design.
 
 The Figma MCP server hit its plan rate limit during the build. The screens were therefore read from the Figma canvas in a browser, not from Dev Mode. Colors, spacing and type sizes were matched by eye, not copied from exact Figma values. The **Screens — Dark** and **Components & Foundations** pages were not inspected in detail.
@@ -17,8 +19,8 @@ The Figma MCP server hit its plan rate limit during the build. The screens were 
 | 09 · Write — Equation builder | `19:2049` | `components/EquationBuilder.tsx` | Done for the LaTeX input. The design's Visual and Handwrite modes are not implemented. Opens with ⌘E. |
 | 10 · Write — Cite from library + LaTeX guide | `20:2171` | `GuideTab` in `views/DraftView.tsx`, `@` and `\cite{` autocomplete | Done. The cite list and cheat sheet live in the Guide tab. |
 | 11 · New draft — Templates | `21:2290` | `views/NewDraftView.tsx`, `lib/templates.ts` | Done. Nine templates, including a Getting started tutorial for new users. The page also lists existing drafts. |
-| 12 · Settings — Storage & sync | `22:2422` | `Storage` in `components/SettingsDialog.tsx` | UI only. Drive is not connected. |
-| 13 · Connect Google Drive | `23:2965` | `components/ConnectDriveDialog.tsx` | UI only. Sign-in is disabled. See `docs/GOOGLE_DRIVE.md`. |
+| 12 · Settings — Storage & sync | `22:2422` | `Storage` and `Backup` in `components/SettingsDialog.tsx` | Done. Now called **Storage & backup**. Adds saving and restoring a backup zip for moving to another computer. |
+| 13 · Connect Google Drive | `23:2965` | `components/ConnectDriveDialog.tsx` | Done. Needs your own Google OAuth client. See `docs/GOOGLE_DRIVE.md`. |
 
 ## Screens that are not in the design
 

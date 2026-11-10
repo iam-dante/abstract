@@ -9,8 +9,8 @@ let dataDir: string
 const shots = join('test-results', 'screens')
 
 test.beforeAll(async () => {
-  dataDir = await mkdtemp(join(tmpdir(), 'pyra-e2e-'))
-  app = await electron.launch({ args: ['out/main/index.js'], env: { ...process.env, PYRA_DATA_DIR: dataDir } })
+  dataDir = await mkdtemp(join(tmpdir(), 'abstract-e2e-'))
+  app = await electron.launch({ args: ['out/main/index.js'], env: { ...process.env, ABSTRACT_DATA_DIR: dataDir, ABSTRACT_SEED: 'demo' } })
   page = await app.firstWindow()
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(page.locator('main').getByLabel('Project name')).toHaveValue('Sparse Attention Thesis')
@@ -125,7 +125,7 @@ test('settings switch the app to dark mode and show storage options', async () =
   await expect(page.locator('html')).toHaveClass(/dark/)
   await page.waitForTimeout(250)
   await page.screenshot({ path: join(shots, '07-settings.png') })
-  await page.getByRole('button', { name: 'Storage & sync' }).click()
+  await page.getByRole('button', { name: 'Storage & backup' }).click()
   await page.waitForTimeout(250)
   await page.screenshot({ path: join(shots, '12-storage.png') })
   await page.getByRole('button', { name: /This computer \+ Google Drive/ }).click()

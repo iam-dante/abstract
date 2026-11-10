@@ -3,7 +3,7 @@ import { basename, extname, join } from 'node:path'
 import { PDFDocument } from 'pdf-lib'
 import { nanoid } from 'nanoid'
 import { ImportedPdf, Library } from '@shared/schema'
-import { createSeedLibrary } from './seed'
+import { createSeedLibrary, type SeedKind } from './seed'
 
 export type LibraryStore = {
   load: () => Promise<Library>
@@ -11,9 +11,11 @@ export type LibraryStore = {
   importPdf: (sourcePath: string) => Promise<ImportedPdf>
   readPdf: (pdfFile: string) => Promise<Uint8Array>
   deletePdf: (pdfFile: string) => Promise<void>
+  /** Resolves once every queued save has reached the disk. */
+  flush: () => Promise<void>
 }
 
-export function createLibraryStore(root: string): LibraryStore {
+export function createLibraryStore(root: string, seed: SeedKind = 'starter'): LibraryStore {
   const libraryPath = join(root, 'library.json')
   const papersDir = join(root, 'papers')
   let writes: Promise<void> = Promise.resolve()
@@ -39,7 +41,7 @@ export function createLibraryStore(root: string): LibraryStore {
         raw = await readFile(libraryPath, 'utf8')
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-        const seeded = await createSeedLibrary(papersDir)
+        const seeded = await createSeedLibrary(papersDir, seed)
         await writeAtomically(seeded)
         return seeded
       }
@@ -79,6 +81,10 @@ export function createLibraryStore(root: string): LibraryStore {
 
     async deletePdf(pdfFile) {
       await rm(resolvePdf(pdfFile), { force: true })
+    },
+
+    flush() {
+      return writes.catch(() => undefined)
     }
   }
 }

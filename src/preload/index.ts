@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import { Channel, type PyraApi } from '../shared/ipc'
+import { Channel, type AbstractApi } from '../shared/ipc'
 
-const api: PyraApi = {
+const api: AbstractApi = {
   loadLibrary: () => ipcRenderer.invoke(Channel.loadLibrary),
   saveLibrary: (library) => ipcRenderer.invoke(Channel.saveLibrary, library),
   pickPdfs: () => ipcRenderer.invoke(Channel.pickPdfs),
@@ -22,7 +22,13 @@ const api: PyraApi = {
   driveConnect: () => ipcRenderer.invoke(Channel.driveConnect),
   driveSync: () => ipcRenderer.invoke(Channel.driveSync),
   driveDisconnect: () => ipcRenderer.invoke(Channel.driveDisconnect),
+  dataDir: () => ipcRenderer.invoke(Channel.dataDir),
+  revealDataDir: () => ipcRenderer.invoke(Channel.revealDataDir),
+  backupExport: () => ipcRenderer.invoke(Channel.backupExport),
+  backupPick: () => ipcRenderer.invoke(Channel.backupPick),
+  backupRestore: (path) => ipcRenderer.invoke(Channel.backupRestore, path),
+  restoredOnStart: () => ipcRenderer.invoke(Channel.restoredOnStart),
   platform: process.platform
 }
 
-contextBridge.exposeInMainWorld('pyra', api)
+contextBridge.exposeInMainWorld('abstractApp', api)

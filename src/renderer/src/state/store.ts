@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { makeCiteKey, moveBefore, newDraftFileId, newDraftId, newHighlightId, newPaperId, newProjectId, type PaperQuery } from '@shared/library'
+import { makeCiteKey, moveBefore, newDraftFileId, newDraftId, newHighlightId, newPaperId, newProjectId, newTagId, type PaperQuery } from '@shared/library'
 import type {
   Draft,
   DraftAsset,
@@ -15,7 +15,8 @@ import type {
   ProjectId,
   Rect,
   Settings,
-  Swatch
+  Swatch,
+  TagId
 } from '@shared/schema'
 import type { DriveStatus } from '@shared/ipc'
 import { TEMPLATES, type TemplateId } from '@/lib/templates'
@@ -36,6 +37,7 @@ export type Dialog =
   | { kind: 'connectDrive' }
   | { kind: 'linkPaper'; highlightId: HighlightId }
   | { kind: 'search' }
+  | { kind: 'guide' }
   | { kind: 'citeInDraft'; text: string; citeKey: string }
   | { kind: 'confirm'; title: string; body: string; confirmLabel: string; onConfirm: () => void }
 
@@ -86,6 +88,8 @@ type Actions = {
   updateHighlight: (id: HighlightId, patch: Partial<Pick<Highlight, 'color' | 'comment' | 'links'>>) => void
   removeHighlight: (id: HighlightId) => void
   addProject: (name: string, color: Swatch) => ProjectId
+  /** Returns the existing tag with this name (any case), or creates it. */
+  addTag: (name: string, color: Swatch) => TagId
   updateSettings: (patch: Partial<Settings>) => void
   createDraft: (input: { title: string; template: TemplateId; projectId: ProjectId | null }) => DraftId
   updateDraftFile: (draftId: DraftId, fileId: Draft['files'][number]['id'], content: string) => void
@@ -96,6 +100,10 @@ type Actions = {
   removeDraftAsset: (draftId: DraftId, path: string) => void
   renameDraft: (draftId: DraftId, title: string) => void
   deleteDraft: (draftId: DraftId) => void
+  /** Writes any pending edit to disk now. */
+  flushSave: () => Promise<void>
+  /** Stops all saving, for example while a backup replaces the library. */
+  suspendSaving: () => void
 }
 
 export type Store = State & Actions
@@ -106,26 +114,38 @@ const SYNC_DELAY_MS = 15_000
 let toastId = 0
 
 export const useStore = create<Store>()((set, get) => {
+  let savingSuspended = false
+
+  const saveNow = (): Promise<void> => {
+    clearTimeout(saveTimer)
+    saveTimer = undefined
+    const snapshot = get().library
+    if (snapshot === null || savingSuspended) return Promise.resolve()
+    return window.abstractApp
+      .saveLibrary(snapshot)
+      .then(() => {
+        if (get().library === snapshot) set({ saveState: 'saved' })
+        if (snapshot.settings.storage.kind === 'drive') {
+          clearTimeout(syncTimer)
+          syncTimer = setTimeout(() => void get().syncDrive(), SYNC_DELAY_MS)
+        }
+      })
+      .catch(() => set({ saveState: 'error' }))
+  }
+
+  // Edits are saved a moment after they happen. Closing the window inside that moment used to
+  // drop the last edit, so write it out right away when the page goes away.
+  window.addEventListener('beforeunload', () => {
+    if (saveTimer !== undefined) void saveNow()
+  })
+
   const mutate = (fn: (library: Library) => Library): void => {
     const current = get().library
-    if (current === null) return
+    if (current === null || savingSuspended) return
     const next = fn(current)
     set({ library: next, saveState: 'saving' })
     clearTimeout(saveTimer)
-    saveTimer = setTimeout(() => {
-      const snapshot = get().library
-      if (snapshot === null) return
-      window.pyra
-        .saveLibrary(snapshot)
-        .then(() => {
-          if (get().library === snapshot) set({ saveState: 'saved' })
-          if (snapshot.settings.storage.kind === 'drive') {
-            clearTimeout(syncTimer)
-            syncTimer = setTimeout(() => void get().syncDrive(), SYNC_DELAY_MS)
-          }
-        })
-        .catch(() => set({ saveState: 'error' }))
-    }, 350)
+    saveTimer = setTimeout(() => void saveNow(), 350)
   }
 
   return {
@@ -140,12 +160,26 @@ export const useStore = create<Store>()((set, get) => {
 
     async load() {
       try {
-        const library = await window.pyra.loadLibrary()
+        const library = await window.abstractApp.loadLibrary()
         const first = library.projects[0]
-        set({ library, route: first === undefined ? { kind: 'library', scope: { kind: 'recent' } } : { kind: 'library', scope: { kind: 'project', projectId: first.id } } })
+        set({
+          library,
+          route: first === undefined ? { kind: 'library', scope: { kind: 'recent' } } : { kind: 'library', scope: { kind: 'project', projectId: first.id } },
+          dialog: library.settings.onboarded ? { kind: 'none' } : { kind: 'guide' }
+        })
+        const restored = await window.abstractApp.restoredOnStart().catch(() => null)
+        if (restored !== null) get().notify(`Welcome back. Restored your library from “${restored.name}”.`)
       } catch (error) {
         set({ loadError: error instanceof Error ? error.message : String(error) })
       }
+    },
+
+    flushSave: () => saveNow(),
+    suspendSaving() {
+      clearTimeout(saveTimer)
+      clearTimeout(syncTimer)
+      saveTimer = undefined
+      savingSuspended = true
     },
 
     navigate(route) {
@@ -226,7 +260,7 @@ export const useStore = create<Store>()((set, get) => {
 
     deletePaperForever(id) {
       const paper = get().library?.papers.find((p) => p.id === id)
-      if (paper?.pdfFile != null) void window.pyra.deletePdf(paper.pdfFile).catch(() => undefined)
+      if (paper?.pdfFile != null) void window.abstractApp.deletePdf(paper.pdfFile).catch(() => undefined)
       mutate((lib) => ({
         ...lib,
         papers: lib.papers.filter((p) => p.id !== id),
@@ -277,7 +311,7 @@ export const useStore = create<Store>()((set, get) => {
 
     async refreshDrive() {
       try {
-        const status = await window.pyra.driveStatus()
+        const status = await window.abstractApp.driveStatus()
         set((s) => ({ drive: { ...s.drive, status } }))
       } catch (error) {
         set((s) => ({ drive: { ...s.drive, error: messageOf(error) } }))
@@ -286,7 +320,7 @@ export const useStore = create<Store>()((set, get) => {
 
     async importDriveClient() {
       try {
-        const status = await window.pyra.driveImportClient()
+        const status = await window.abstractApp.driveImportClient()
         if (status !== null) set((s) => ({ drive: { ...s.drive, status, error: null } }))
       } catch (error) {
         set((s) => ({ drive: { ...s.drive, error: `That file is not a Google OAuth client: ${messageOf(error)}` } }))
@@ -296,7 +330,7 @@ export const useStore = create<Store>()((set, get) => {
     async connectDrive() {
       set((s) => ({ drive: { ...s.drive, busy: 'connecting', error: null } }))
       try {
-        const status = await window.pyra.driveConnect()
+        const status = await window.abstractApp.driveConnect()
         set((s) => ({ drive: { ...s.drive, status, busy: 'idle' } }))
         if (status.account !== null) get().updateSettings({ storage: { kind: 'drive', account: status.account, folder: status.folder } })
         await get().syncDrive()
@@ -311,7 +345,7 @@ export const useStore = create<Store>()((set, get) => {
       if (get().drive.busy !== 'idle') return
       set((s) => ({ drive: { ...s.drive, busy: 'syncing', error: null } }))
       try {
-        const status = await window.pyra.driveSync()
+        const status = await window.abstractApp.driveSync()
         set((s) => ({ drive: { ...s.drive, status, busy: 'idle' } }))
       } catch (error) {
         set((s) => ({ drive: { ...s.drive, busy: 'idle', error: messageOf(error) } }))
@@ -321,7 +355,7 @@ export const useStore = create<Store>()((set, get) => {
     async disconnectDrive() {
       clearTimeout(syncTimer)
       try {
-        const status = await window.pyra.driveDisconnect()
+        const status = await window.abstractApp.driveDisconnect()
         set((s) => ({ drive: { ...s.drive, status, error: null } }))
       } finally {
         get().updateSettings({ storage: { kind: 'local' } })
@@ -349,6 +383,15 @@ export const useStore = create<Store>()((set, get) => {
 
     removeHighlight(id) {
       mutate((lib) => ({ ...lib, highlights: lib.highlights.filter((h) => h.id !== id) }))
+    },
+
+    addTag(name, color) {
+      const trimmed = name.trim()
+      const existing = get().library?.tags.find((t) => t.name.toLowerCase() === trimmed.toLowerCase())
+      if (existing !== undefined) return existing.id
+      const id = newTagId()
+      mutate((lib) => ({ ...lib, tags: [...lib.tags, { id, name: trimmed, color }] }))
+      return id
     },
 
     addProject(name, color) {
@@ -410,7 +453,7 @@ export const useStore = create<Store>()((set, get) => {
     },
 
     removeDraftAsset(draftId, path) {
-      void window.pyra.draftDeleteAsset(draftId, path).catch(() => undefined)
+      void window.abstractApp.draftDeleteAsset(draftId, path).catch(() => undefined)
       mutate((lib) => ({ ...lib, drafts: lib.drafts.map((d) => (d.id === draftId ? { ...d, assets: d.assets.filter((a) => a.path !== path) } : d)) }))
     },
 

@@ -38,7 +38,7 @@ export function GraphView(): ReactNode {
         <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
           <Network size={22} />
         </div>
-        <h1 className="text-[30px] font-bold tracking-[-0.01em]">Knowledge graph</h1>
+        <h1 className="page-title">Knowledge graph</h1>
         <p className="mt-2 text-[14px] text-fg-muted">Papers connected by the highlights you linked. Larger dots have more highlights and links. Click a paper to open it.</p>
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center">

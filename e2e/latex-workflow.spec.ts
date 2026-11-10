@@ -39,8 +39,8 @@ const compiled = async (): Promise<void> => {
 }
 
 test.beforeAll(async () => {
-  dataDir = await mkdtemp(join(tmpdir(), 'pyra-latex-workflow-'))
-  app = await electron.launch({ args: ['out/main/index.js'], env: { ...process.env, PYRA_DATA_DIR: dataDir } })
+  dataDir = await mkdtemp(join(tmpdir(), 'abstract-latex-workflow-'))
+  app = await electron.launch({ args: ['out/main/index.js'], env: { ...process.env, ABSTRACT_DATA_DIR: dataDir, ABSTRACT_SEED: 'demo' } })
   page = await app.firstWindow()
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByRole('button', { name: /^Drafts/ }).click()

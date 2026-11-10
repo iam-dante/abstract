@@ -68,8 +68,8 @@ type Compile = { running: boolean; result: CompileResult | null; pdf: Uint8Array
 type FileId = Draft['files'][number]['id']
 
 const IMAGE_FILE = /\.(png|jpe?g|gif|pdf|svg|webp|eps)$/i
-const PREF_AUTO = 'pyra.autoCompile'
-const PREF_WIDTH = 'pyra.draftPaneWidth'
+const PREF_AUTO = 'abstract.autoCompile'
+const PREF_WIDTH = 'abstract.draftPaneWidth'
 const ZOOM_STEPS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 const compileSource = (draft: Draft, bib: string): string => JSON.stringify([draft.files.map((f) => [f.path, f.content]), draft.assets.map((a) => [a.path, a.addedAt]), bib])
 
@@ -167,7 +167,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
   const assetUrl = useCallback(
     (path: string): string | null => {
       const asset = draft.assets.find((a) => a.path === path || a.path.replace(/\.[^.]+$/, '') === path)
-      return asset === undefined ? null : `pyra-asset://${draft.id}/${asset.path.split('/').map(encodeURIComponent).join('/')}?v=${asset.addedAt}`
+      return asset === undefined ? null : `abstract-asset://${draft.id}/${asset.path.split('/').map(encodeURIComponent).join('/')}?v=${asset.addedAt}`
     },
     [draft.assets, draft.id]
   )
@@ -364,7 +364,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
     const bib = bibtexFor(library.papers, current.files.map((f) => f.content))
     const submittedSource = compileSource(current, bib)
     try {
-      const result = await window.pyra.latexCompile(current, bib)
+      const result = await window.abstractApp.latexCompile(current, bib)
       if (result.kind === 'failed' && result.log === 'superseded') return null
       if (request !== compileRequest.current) return result
       setCompile((c) => ({ running: false, result, resultSource: submittedSource, pdf: result.kind === 'ok' ? result.pdf : c.pdf, sync: result.kind === 'ok' ? result.synctex : c.sync, pdfSource: result.kind === 'ok' ? submittedSource : c.pdfSource }))
@@ -387,7 +387,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
   }
 
   useEffect(() => {
-    void window.pyra.latexEngine().then(setEngine)
+    void window.abstractApp.latexEngine().then(setEngine)
   }, [])
 
   const runLatestCompile = useRef(runCompile)
@@ -401,7 +401,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
 
   const importImages = async (paths?: string[], at?: number): Promise<void> => {
     try {
-      const added = await window.pyra.draftImportImages(draft.id, paths)
+      const added = await window.abstractApp.draftImportImages(draft.id, paths)
       if (added.length === 0) {
         if (paths !== undefined) notify('Only PNG, JPG, GIF, SVG, WebP, PDF and EPS images can be added.')
         return
@@ -438,7 +438,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
     e.preventDefault()
     e.stopPropagation()
     const pos = view()?.posAtCoords({ x: e.clientX, y: e.clientY }) ?? undefined
-    void importImages(files.map((f) => window.pyra.pathForFile(f)), pos)
+    void importImages(files.map((f) => window.abstractApp.pathForFile(f)), pos)
   }
 
   const onPaste = (e: React.ClipboardEvent): void => {
@@ -449,7 +449,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
     const ext = blob.type.split('/')[1]?.replace('jpeg', 'jpg').replace('svg+xml', 'svg') ?? 'png'
     void blob.arrayBuffer().then(async (buf) => {
       try {
-        const asset = await window.pyra.draftSaveImage(draft.id, new Uint8Array(buf), ext, 'pasted')
+        const asset = await window.abstractApp.draftSaveImage(draft.id, new Uint8Array(buf), ext, 'pasted')
         addAssets(draft.id, [asset])
         insertFigures([asset])
       } catch (error) {
@@ -461,7 +461,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
   const exportProject = async (): Promise<void> => {
     const bib = bibtexFor(library.papers, draft.files.map((f) => f.content))
     try {
-      const folder = await window.pyra.exportDraft(draft, bib)
+      const folder = await window.abstractApp.exportDraft(draft, bib)
       if (folder !== null) notify(`Exported to ${folder}`)
     } catch (error) {
       notify(`Export failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -474,7 +474,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
     if (result === null) return
     if (result.kind === 'ok') {
       try {
-        const saved = await window.pyra.savePdf(result.pdf, `${draft.title.replace(/[^\w\- ]+/g, '').trim() || 'draft'}.pdf`)
+        const saved = await window.abstractApp.savePdf(result.pdf, `${draft.title.replace(/[^\w\- ]+/g, '').trim() || 'draft'}.pdf`)
         if (saved !== null) notify(`Saved ${saved}`)
       } catch (error) {
         notify(`Could not save PDF: ${error instanceof Error ? error.message : String(error)}`)
@@ -505,7 +505,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
             })
         )
       )
-      const saved = await window.pyra.printPreview(name)
+      const saved = await window.abstractApp.printPreview(name)
       if (saved !== null) notify(`Saved ${saved}`)
     } finally {
       setPrinting(false)
@@ -915,7 +915,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
                   compile={compile}
                   source={source}
                   onCompile={() => compileRef.current()}
-                  onRecheck={() => void window.pyra.latexEngine(true).then(setEngine)}
+                  onRecheck={() => void window.abstractApp.latexEngine(true).then(setEngine)}
                   onPreviewPdf={() => void exportPreviewPdf()}
                   onShowProblems={() => setTab('problems')}
                   pdfRef={pdfView}
@@ -1092,7 +1092,7 @@ function ToolButton({ icon, label, onClick, chevron = false }: { icon: ReactNode
 
 function PaneTab({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }): ReactNode {
   return (
-    <button type="button" role="tab" aria-selected={active} onClick={onClick} className={clsx('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[12px]', active ? 'bg-muted font-medium text-fg' : 'text-fg-muted hover:text-fg')}>
+    <button type="button" role="tab" aria-selected={active} onClick={onClick} className={clsx('flex h-7 items-center gap-1.5 rounded-lg px-2.5 text-[12px] transition-[background-color,color,box-shadow]', active ? 'bg-surface font-medium text-fg shadow-xs' : 'text-fg-muted hover:bg-hover hover:text-fg')}>
       {children}
     </button>
   )
@@ -1134,7 +1134,7 @@ function PdfTab({
         <div className="mx-auto max-w-[420px] rounded-xl border border-line bg-surface p-5">
           <h3 className="text-[14px] font-semibold">Install a LaTeX engine for the exact PDF</h3>
           <p className="mt-1.5 text-[12.5px] text-fg-muted">
-            Pyra compiles with Tectonic, a small engine that downloads only the packages your paper uses. Install it once, then click Check again.
+            Abstract compiles with Tectonic, a small engine that downloads only the packages your paper uses. Install it once, then click Check again.
           </p>
           <div className="mt-3 flex items-center gap-2 rounded-lg bg-app p-2 font-mono text-[12px]">
             <code className="flex-1">brew install tectonic</code>

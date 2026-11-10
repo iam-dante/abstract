@@ -20,12 +20,23 @@ export const Channel = {
   driveImportClient: 'drive:importClient',
   driveConnect: 'drive:connect',
   driveSync: 'drive:sync',
-  driveDisconnect: 'drive:disconnect'
+  driveDisconnect: 'drive:disconnect',
+  dataDir: 'library:dataDir',
+  revealDataDir: 'library:reveal',
+  backupExport: 'backup:export',
+  backupPick: 'backup:pick',
+  backupRestore: 'backup:restore',
+  restoredOnStart: 'backup:restoredOnStart'
 } as const
+
+export type BackupCounts = { papers: number; highlights: number; drafts: number; projects: number }
+/** What a backup file holds, read from its manifest. */
+export type BackupInfo = { path: string; name: string; bytes: number; createdAt: number; appVersion: string; counts: BackupCounts }
+export type BackupResult = { path: string; bytes: number; counts: BackupCounts }
 
 export type DriveStatus = { configured: boolean; account: string | null; lastSync: number | null; folder: string }
 
-export type PyraApi = {
+export type AbstractApi = {
   loadLibrary: () => Promise<Library>
   saveLibrary: (library: Library) => Promise<void>
   pickPdfs: () => Promise<ImportedPdf[]>
@@ -46,5 +57,15 @@ export type PyraApi = {
   driveConnect: () => Promise<DriveStatus>
   driveSync: () => Promise<DriveStatus>
   driveDisconnect: () => Promise<DriveStatus>
+  dataDir: () => Promise<string>
+  revealDataDir: () => Promise<void>
+  /** Saves the whole library as one zip file. Resolves to null if the user cancels. */
+  backupExport: () => Promise<BackupResult | null>
+  /** Lets the user choose a backup and reads what it holds. Null if cancelled. */
+  backupPick: () => Promise<BackupInfo | null>
+  /** Replaces the library with the backup. The old library is moved aside, not deleted. */
+  backupRestore: (path: string) => Promise<{ previous: string | null }>
+  /** The backup that was restored automatically when the app started, if any. */
+  restoredOnStart: () => Promise<BackupInfo | null>
   platform: 'darwin' | 'win32' | 'linux' | (string & {})
 }

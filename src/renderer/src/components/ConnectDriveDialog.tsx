@@ -45,7 +45,7 @@ export function ConnectDriveDialog(): ReactNode {
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent-soft text-accent"><Cloud size={18} /></span>
         </div>
         <h2 id="drive-title" className="text-[16px] font-semibold">Keep your library in Google Drive</h2>
-        <p className="mt-1 text-[12px] text-fg-muted">You sign in on Google’s own page in your browser. Pyra never sees your password.</p>
+        <p className="mt-1 text-[12px] text-fg-muted">You sign in on Google’s own page in your browser. Abstract never sees your password.</p>
       </div>
       <ol className="mx-6 mt-3 space-y-2">
         <Step n={1} state={configured ? 'done' : 'current'} title="Add your Google OAuth client">
@@ -66,15 +66,15 @@ export function ConnectDriveDialog(): ReactNode {
           )}
         </Step>
         <Step n={2} state={account !== null ? 'done' : configured ? 'current' : 'todo'} title="Sign in with Google in your browser">
-          {account !== null ? `Signed in as ${account}.` : drive.busy === 'connecting' ? 'Finish signing in on the browser tab Pyra opened…' : 'Pyra asks only for files it creates (drive.file).'}
+          {account !== null ? `Signed in as ${account}.` : drive.busy === 'connecting' ? 'Finish signing in on the browser tab Abstract opened…' : 'Abstract asks only for files it creates (drive.file).'}
         </Step>
         <Step n={3} state={synced ? 'done' : account !== null ? 'current' : 'todo'} title="First upload">
-          {drive.busy === 'syncing' ? 'Uploading your library…' : synced ? `Uploaded to ${drive.status?.folder ?? 'Drive'}.` : 'library.json and your PDFs go to a “Pyra” folder in My Drive.'}
+          {drive.busy === 'syncing' ? 'Uploading your library…' : synced ? `Uploaded to ${drive.status?.folder ?? 'Drive'}.` : 'library.json and your PDFs go to a “Abstract” folder in My Drive.'}
         </Step>
       </ol>
       {drive.error !== null && <p className="mx-6 mt-3 rounded-lg bg-red-500/10 p-3 text-[12px] text-red-600" role="alert">{drive.error}</p>}
       <p className="mx-6 mt-3 flex items-center gap-1.5 text-[11px] text-fg-subtle">
-        <Lock size={11} /> Your Google login is encrypted with your system keychain. Pyra cannot read the rest of your Drive.
+        <Lock size={11} /> Your Google login is encrypted with your system keychain. Abstract cannot read the rest of your Drive.
       </p>
       <div className="mt-4 flex justify-end gap-2 border-t border-line px-6 py-3">
         <Button onClick={() => openDialog({ kind: 'settings', section: 'storage' })}>{account !== null ? 'Done' : 'Keep it on this computer'}</Button>

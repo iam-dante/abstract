@@ -34,7 +34,7 @@ type Options = {
   citeInfo?: (key: string) => CiteInfo | null
 }
 
-export const BIBLIOGRAPHY_SLOT = '<!--pyra-bibliography-->'
+export const BIBLIOGRAPHY_SLOT = '<!--abstract-bibliography-->'
 
 const MARK = /\u0002(\d+)\u0002/g
 const unmark = (s: string): string => s.replace(MARK, '')
@@ -260,7 +260,7 @@ function resolveInputs(source: string, files: readonly DraftSource[], depth = 0)
   if (depth > 8) return source
   return source.replace(/\\(input|include)\s*\{([^}]+)\}/g, (_m, command: string, raw: string) => {
     const file = findDraftFile(files, raw)
-    if (file === undefined) return `\\pyramissing{${raw.trim()}}`
+    if (file === undefined) return `\\abstractmissing{${raw.trim()}}`
     const body = resolveInputs(file.content, files, depth + 1)
     // \include always starts and ends on a new page.
     return command === 'include' ? `\n\\clearpage\n${body}\n\\clearpage\n` : body
@@ -793,7 +793,7 @@ function renderPass({ entry, files: rawFiles, knownKeys, assetUrl, sourceMap = f
 
   function inline(text: string): string {
     let s = text
-    s = s.replace(/\\pyramissing\{([^}]*)\}/g, (_m, name: string) => stash(`<span class="tex-warning">Missing file: ${escapeHtml(name)}</span>`))
+    s = s.replace(/\\abstractmissing\{([^}]*)\}/g, (_m, name: string) => stash(`<span class="tex-warning">Missing file: ${escapeHtml(name)}</span>`))
     s = s.replace(/(?<!\\)\$([^$]+?)(?<!\\)\$/g, (_m, tex: string) => stash(renderMath(tex, false)))
     s = s.replace(/\\thanks\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '')
     s = renderCites(s)

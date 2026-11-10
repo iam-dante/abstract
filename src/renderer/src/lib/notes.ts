@@ -20,3 +20,19 @@ export function parseNotes(source: string): NoteBlock[] {
   }
   return blocks
 }
+
+/**
+ * Cleans a note when the user leaves the field: removes spaces at the ends of lines, keeps at
+ * most one empty line between paragraphs, and drops empty lines at the start and end. Line
+ * breaks the user typed on purpose inside a paragraph stay.
+ */
+export function tidyNote(source: string): string {
+  return source
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t ]+$/, ''))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .replace(/^\n+/, '')
+    .replace(/\n+$/, '')
+}

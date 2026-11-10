@@ -1,14 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { clsx } from 'clsx'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { ArrowUpRight, BookMarked, CircleDot, Folder, Hash, Link2, Quote, X } from 'lucide-react'
+import { ArrowUpRight, BookMarked, CircleDot, Folder, Hash, Link2, Plus, Quote, X } from 'lucide-react'
 import { backlinksTo, formatAuthors } from '@shared/library'
-import { ReadingStatus, type Highlight, type Paper, type PaperId } from '@shared/schema'
-import { HIGHLIGHT_HEX } from '@/lib/colors'
-import { parseNotes } from '@/lib/notes'
+import { ReadingStatus, SWATCHES, type Highlight, type Paper, type PaperId, type Tag } from '@shared/schema'
+import { HIGHLIGHT_HEX, chipStyle } from '@/lib/colors'
+import { parseNotes, tidyNote } from '@/lib/notes'
 import { useLibrary, useStore } from '@/state/store'
 import { TopBar } from '@/components/TopBar'
-import { Chip, IconButton, NeutralChip } from './ui'
+import { IconButton, NeutralChip } from './ui'
 
 type Tab = 'notes' | 'highlights' | 'links' | 'outline'
 
@@ -47,7 +47,7 @@ export function NotesPanel({ width, paper, highlights, active, onSelectHighlight
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={clsx('no-drag flex h-7 items-center gap-1 rounded-md px-2 text-[12px]', tab === t.id ? 'bg-muted font-medium text-fg' : 'text-fg-muted hover:text-fg')}
+            className={clsx('no-drag flex h-7 items-center gap-1 rounded-lg px-2.5 text-[12px] transition-[background-color,color,box-shadow]', tab === t.id ? 'bg-surface font-medium text-fg shadow-xs' : 'text-fg-muted hover:bg-hover hover:text-fg')}
           >
             {t.label}
             {t.count !== undefined && <span className="text-[11px] text-fg-subtle">{t.count}</span>}
@@ -81,12 +81,11 @@ function NotesTab({ paper, highlights, active, onSelectHighlight, onPeek }: { pa
   const library = useLibrary()
   const updatePaper = useStore((s) => s.updatePaper)
   const projects = library.projects.filter((p) => paper.projectIds.includes(p.id))
-  const tags = library.tags.filter((t) => paper.tagIds.includes(t.id))
   const font = library.settings.readingFont
 
   return (
     <>
-      <h1 className="text-[24px] leading-tight font-bold tracking-[-0.01em]">Reading notes</h1>
+      <h1 className="text-[24px] leading-tight font-bold tracking-[-0.02em]">Reading notes</h1>
       <p className="mt-1 mb-4 text-[12px] text-fg-muted">{paper.title}</p>
       <div className="space-y-0.5 border-b border-line pb-4">
         <Property icon={<CircleDot size={12} />} label="Status">
@@ -110,7 +109,7 @@ function NotesTab({ paper, highlights, active, onSelectHighlight, onPeek }: { pa
           {projects.length === 0 ? <span className="text-fg-subtle">Inbox</span> : projects.map((p) => <span key={p.id} className="flex items-center gap-1"><Folder size={12} />{p.name}</span>)}
         </Property>
         <Property icon={<Hash size={12} />} label="Tags">
-          {tags.length === 0 ? <span className="text-fg-subtle">None</span> : tags.map((t) => <Chip key={t.id} swatch={t.color}>{t.name}</Chip>)}
+          <PaperTags paper={paper} />
         </Property>
         <Property icon={<BookMarked size={12} />} label="Citation">
           <span className="text-fg-muted">
@@ -148,7 +147,11 @@ function NotesEditor({ value, font, onChange }: { value: string; font: 'serif' |
         placeholder="Write your thoughts on this paper… Use ## for headings and - for lists."
         onChange={(e) => onChange(e.target.value)}
         onFocus={() => setEditing(true)}
-        onBlur={() => setEditing(false)}
+        onBlur={() => {
+          setEditing(false)
+          const tidy = tidyNote(value)
+          if (tidy !== value) onChange(tidy)
+        }}
         rows={Math.max(5, value.split('\n').length + 1)}
         className={clsx('mt-4 w-full resize-none bg-transparent text-[14px] leading-[1.6] outline-none placeholder:text-fg-subtle', fontClass)}
       />
@@ -204,7 +207,11 @@ function HighlightBlock({ highlight, active, onSelect, onPeek }: { highlight: Hi
         value={highlight.comment}
         placeholder="Add a note…"
         onChange={(e) => update(highlight.id, { comment: e.target.value })}
-        rows={Math.max(1, Math.ceil(highlight.comment.length / 52))}
+        onBlur={() => {
+          const tidy = tidyNote(highlight.comment)
+          if (tidy !== highlight.comment) update(highlight.id, { comment: tidy })
+        }}
+        rows={Math.max(1, highlight.comment.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 52)), 0))}
         className="mt-1 w-full resize-none bg-transparent pl-3.5 text-[13px] leading-[1.55] outline-none placeholder:text-fg-subtle"
       />
     </div>
@@ -330,7 +337,7 @@ function PeekCard({ paperId, top, from, onClose }: { paperId: PaperId; top: numb
   const ownHighlights = library.highlights.filter((h) => h.paperId === paper.id)
   const excerpt = ownHighlights[0]?.text ?? paper.abstract
   return (
-    <div className="pop-in fixed right-4 z-30 w-[400px] rounded-xl border border-line bg-surface shadow-2xl" style={{ top: Math.min(top, window.innerHeight - 320) }} data-testid="peek-card">
+    <div className="pop-in fixed right-4 z-30 w-[400px] rounded-2xl bg-surface shadow-2xl" style={{ top: Math.min(top, window.innerHeight - 320) }} data-testid="peek-card">
       <div className="flex items-start justify-between gap-2 px-4 pt-3.5">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 text-[13px] font-semibold">
@@ -363,6 +370,137 @@ function PeekCard({ paperId, top, from, onClose }: { paperId: PaperId; top: numb
         <button type="button" onClick={() => openPaper(paper.id)} className="h-7 rounded-md bg-accent px-3 text-[12px] font-medium text-white">
           Open paper
         </button>
+      </div>
+    </div>
+  )
+}
+
+/** The paper's tags, each removable, plus a picker that adds an existing tag or creates one. */
+function PaperTags({ paper }: { paper: Paper }): ReactNode {
+  const library = useLibrary()
+  const updatePaper = useStore((s) => s.updatePaper)
+  const addTag = useStore((s) => s.addTag)
+  const [open, setOpen] = useState(false)
+  const tags = paper.tagIds.map((id) => library.tags.find((t) => t.id === id)).filter((t): t is Tag => t !== undefined)
+
+  const remove = (tag: Tag): void => updatePaper(paper.id, { tagIds: paper.tagIds.filter((id) => id !== tag.id) })
+  const add = (tagId: Tag['id']): void => {
+    if (!paper.tagIds.includes(tagId)) updatePaper(paper.id, { tagIds: [...paper.tagIds, tagId] })
+  }
+
+  return (
+    <div className="relative flex flex-wrap items-center gap-1">
+      {tags.map((t) => (
+        <span key={t.id} style={chipStyle(t.color)} className="group inline-flex h-5 items-center gap-0.5 rounded pl-1.5 pr-0.5 text-[11px] font-medium whitespace-nowrap" data-testid="paper-tag">
+          {t.name}
+          <button type="button" aria-label={`Remove tag ${t.name}`} onClick={() => remove(t)} className="flex h-4 w-4 items-center justify-center rounded-sm opacity-50 hover:bg-black/10 hover:opacity-100 dark:hover:bg-white/10">
+            <X size={10} />
+          </button>
+        </span>
+      ))}
+      <button
+        type="button"
+        aria-label="Add tag"
+        onClick={() => setOpen((o) => !o)}
+        className={clsx('flex h-5 items-center gap-0.5 rounded px-1 text-[11px] text-fg-subtle hover:bg-hover hover:text-fg', open && 'bg-hover text-fg')}
+      >
+        <Plus size={11} />
+        {tags.length === 0 && 'Add tag'}
+      </button>
+      {open && (
+        <TagPicker
+          exclude={paper.tagIds}
+          onPick={(id) => add(id)}
+          onCreate={(name) => add(addTag(name, SWATCHES[library.tags.length % SWATCHES.length] ?? 'blue'))}
+          onClose={() => setOpen(false)}
+        />
+      )}
+    </div>
+  )
+}
+
+function TagPicker({ exclude, onPick, onCreate, onClose }: { exclude: Tag['id'][]; onPick: (id: Tag['id']) => void; onCreate: (name: string) => void; onClose: () => void }): ReactNode {
+  const library = useLibrary()
+  const ref = useRef<HTMLDivElement>(null)
+  const [query, setQuery] = useState('')
+  const [index, setIndex] = useState(0)
+  const q = query.trim().toLowerCase()
+  const options = library.tags.filter((t) => !exclude.includes(t.id) && t.name.toLowerCase().includes(q))
+  const exact = library.tags.some((t) => t.name.toLowerCase() === q)
+  const canCreate = q !== '' && !exact
+  const total = options.length + (canCreate ? 1 : 0)
+
+  useEffect(() => {
+    const onDown = (e: MouseEvent): void => {
+      if (ref.current !== null && !ref.current.contains(e.target as Node)) onClose()
+    }
+    window.addEventListener('mousedown', onDown)
+    return () => window.removeEventListener('mousedown', onDown)
+  }, [onClose])
+
+  const choose = (i: number): void => {
+    const option = options[i]
+    if (option !== undefined) onPick(option.id)
+    else if (canCreate) onCreate(query.trim())
+    setQuery('')
+    setIndex(0)
+  }
+
+  return (
+    <div ref={ref} className="pop-in absolute top-6 left-0 z-30 w-56 rounded-lg bg-surface p-1 shadow-xl" data-testid="tag-picker">
+      <input
+        autoFocus
+        value={query}
+        placeholder="Find or create a tag…"
+        aria-label="Tag name"
+        onChange={(e) => {
+          setQuery(e.target.value)
+          setIndex(0)
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            setIndex((i) => Math.min(i + 1, total - 1))
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            setIndex((i) => Math.max(i - 1, 0))
+          } else if (e.key === 'Enter') {
+            e.preventDefault()
+            if (total > 0) choose(index)
+          } else if (e.key === 'Escape') {
+            e.stopPropagation()
+            onClose()
+          }
+        }}
+        className="h-7 w-full rounded bg-muted px-2 text-[12px] outline-none placeholder:text-fg-subtle"
+      />
+      <div className="mt-1 max-h-48 overflow-y-auto">
+        {options.map((t, i) => (
+          <button
+            key={t.id}
+            type="button"
+            onMouseEnter={() => setIndex(i)}
+            onClick={() => choose(i)}
+            className={clsx('flex h-7 w-full items-center gap-2 rounded px-2 text-left text-[12px]', index === i && 'bg-hover')}
+          >
+            <Hash size={12} style={{ color: chipStyle(t.color).color }} />
+            <span className="truncate">{t.name}</span>
+          </button>
+        ))}
+        {canCreate && (
+          <button
+            type="button"
+            onMouseEnter={() => setIndex(options.length)}
+            onClick={() => choose(options.length)}
+            className={clsx('flex h-7 w-full items-center gap-2 rounded px-2 text-left text-[12px]', index === options.length && 'bg-hover')}
+          >
+            <Plus size={12} className="text-fg-subtle" />
+            <span className="truncate">
+              Create <span className="font-medium">“{query.trim()}”</span>
+            </span>
+          </button>
+        )}
+        {total === 0 && <p className="px-2 py-1.5 text-[12px] text-fg-subtle">{q !== '' ? 'This paper already has that tag.' : library.tags.length === 0 ? 'Type a name to create your first tag.' : 'This paper has every tag.'}</p>}
       </div>
     </div>
   )

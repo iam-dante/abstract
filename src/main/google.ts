@@ -8,7 +8,7 @@ import type { DriveStatus } from '@shared/ipc'
 import { buildAuthUrl, createPkce, emailFromIdToken, parseCallback, parseClientJson, TokenResponse, type GoogleClient } from './googleAuth'
 
 const SIGN_IN_TIMEOUT_MS = 5 * 60_000
-const FOLDER_NAME = 'Pyra'
+const FOLDER_NAME = 'Abstract'
 
 const StoredAuth = z.object({ email: z.string(), refreshToken: z.string() })
 type StoredAuth = z.infer<typeof StoredAuth>
@@ -31,8 +31,8 @@ export function createGoogleDrive({ configDir, libraryDir }: { configDir: string
   let syncing: Promise<DriveStatus> | null = null
 
   const loadClient = async (): Promise<GoogleClient | null> => {
-    const id = process.env.PYRA_GOOGLE_CLIENT_ID
-    const secret = process.env.PYRA_GOOGLE_CLIENT_SECRET
+    const id = process.env.ABSTRACT_GOOGLE_CLIENT_ID
+    const secret = process.env.ABSTRACT_GOOGLE_CLIENT_SECRET
     if (id !== undefined && secret !== undefined) return { clientId: id, clientSecret: secret }
     try {
       return parseClientJson(JSON.parse(await readFile(clientPath, 'utf8')))
@@ -112,7 +112,7 @@ export function createGoogleDrive({ configDir, libraryDir }: { configDir: string
         // falls through to a fresh upload when the remote copy was deleted
       }
     }
-    const boundary = `pyra${Date.now().toString(36)}`
+    const boundary = `abstract${Date.now().toString(36)}`
     const meta = JSON.stringify({ name, parents: [folderId] })
     const body = Buffer.concat([
       Buffer.from(`--${boundary}\r\ncontent-type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\ncontent-type: ${mimeType}\r\n\r\n`),
@@ -184,7 +184,7 @@ export function createGoogleDrive({ configDir, libraryDir }: { configDir: string
           const ok = result.kind === 'code'
           res.writeHead(ok ? 200 : 400, { 'content-type': 'text/html; charset=utf-8' })
           res.end(
-            `<!doctype html><meta charset="utf-8"><title>Pyra</title><body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:90vh;color:#1d1d1f"><div style="text-align:center"><h2>${ok ? 'Pyra is connected to Google Drive' : 'Sign-in did not finish'}</h2><p style="color:#666">${ok ? 'You can close this tab and go back to Pyra.' : result.message}</p></div>`
+            `<!doctype html><meta charset="utf-8"><title>Abstract</title><body style="font:15px -apple-system,system-ui,sans-serif;display:grid;place-items:center;height:90vh;color:#1d1d1f"><div style="text-align:center"><h2>${ok ? 'Abstract is connected to Google Drive' : 'Sign-in did not finish'}</h2><p style="color:#666">${ok ? 'You can close this tab and go back to Abstract.' : result.message}</p></div>`
           )
           clearTimeout(timer)
           server.close()
@@ -210,7 +210,7 @@ export function createGoogleDrive({ configDir, libraryDir }: { configDir: string
         grant_type: 'authorization_code',
         code_verifier: verifier
       })
-      if (token.refresh_token === undefined || token.id_token === undefined) throw new Error('Google did not return a long-lived login. Remove Pyra from your Google account permissions and try again.')
+      if (token.refresh_token === undefined || token.id_token === undefined) throw new Error('Google did not return a long-lived login. Remove Abstract from your Google account permissions and try again.')
       await saveAuth({ email: emailFromIdToken(token.id_token), refreshToken: token.refresh_token })
       access = { token: token.access_token, expiresAt: Date.now() + token.expires_in * 1000 }
       return status()

@@ -16,7 +16,7 @@ export type CompileResult =
 export type EngineInfo = { name: 'tectonic' | 'latexmk'; path: string; version: string } | null
 
 const HINTS: Array<[RegExp, string]> = [
-  [/Undefined control sequence/i, 'Pyra does not know this command. Check the spelling, or add the \\usepackage line that defines it.'],
+  [/Undefined control sequence/i, 'Abstract does not know this command. Check the spelling, or add the \\usepackage line that defines it.'],
   [/Missing \$ inserted/i, 'A math symbol such as _ or ^ is outside math mode. Wrap the formula in $ … $.'],
   [/File `?([^'`]+)'? not found/i, 'A file is missing. Check the name in \\input, \\includegraphics or \\usepackage.'],
   [/Missing \} inserted|Extra \}|Missing \{ inserted/i, 'The braces { } do not match. Look for one that was opened and never closed.'],

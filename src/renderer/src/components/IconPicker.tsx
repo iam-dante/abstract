@@ -31,7 +31,7 @@ export function IconPicker({ project, anchor, onClose }: { project: Project; anc
       role="dialog"
       aria-label="Choose project icon"
       style={{ left: Math.min(anchor.x, window.innerWidth - 260), top: Math.min(anchor.y, window.innerHeight - 250) }}
-      className="pop-in fixed z-[70] w-[244px] rounded-xl border border-line bg-surface p-3 shadow-xl"
+      className="pop-in fixed z-[70] w-[244px] rounded-xl bg-surface p-3 shadow-xl"
     >
       <div className="mb-2 text-[11px] font-medium text-fg-subtle">Icon</div>
       <div className="grid grid-cols-8 gap-1">

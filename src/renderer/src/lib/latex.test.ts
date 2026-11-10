@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { markLines, pageSetup, renderLatexPreview } from './latex'
 
 const preview = (content: string, files: Array<{ path: string; content: string }> = [], known: string[] = []) =>
-  renderLatexPreview({ entry: 'main.tex', files: [{ path: 'main.tex', content }, ...files], knownKeys: new Set(known), assetUrl: (p) => (p.startsWith('figures/plot') ? `pyra-asset://d1/${p}.png` : null) })
+  renderLatexPreview({ entry: 'main.tex', files: [{ path: 'main.tex', content }, ...files], knownKeys: new Set(known), assetUrl: (p) => (p.startsWith('figures/plot') ? `abstract-asset://d1/${p}.png` : null) })
 
 describe('renderLatexPreview', () => {
   it('numbers chapters, sections and equations', () => {
@@ -33,7 +33,7 @@ describe('renderLatexPreview', () => {
     expect(labels).toEqual({ 'fig:plot': '1' })
     expect(html).toContain('See Figure\u00a0<a class="tex-ref">1</a>')
     expect(html).toContain('<a class="tex-ref">??</a>')
-    expect(html).toContain('src="pyra-asset://d1/figures/plot.png"')
+    expect(html).toContain('src="abstract-asset://d1/figures/plot.png"')
     expect(html).toContain('width:50%')
     expect(html).toContain('Figure 1:</span> Loss <em>curve</em>')
     expect(missingImages).toEqual(['figures/gone.png'])
@@ -88,7 +88,7 @@ describe('renderLatexPreview', () => {
   it('places the bibliography where \bibliography is written', () => {
     const { html, bibliography } = preview('Text.\n\\bibliography{references}\n\\appendix\n\\section{After}')
     expect(bibliography).toBe(true)
-    expect(html.indexOf('<!--pyra-bibliography-->')).toBeLessThan(html.indexOf('After'))
+    expect(html.indexOf('<!--abstract-bibliography-->')).toBeLessThan(html.indexOf('After'))
   })
   it('numbers citations by a hand-written thebibliography', () => {
     const { html, missing } = preview('\\cite{b}\n\\begin{thebibliography}{9}\n\\bibitem{a} First.\n\\bibitem{b} Second.\n\\end{thebibliography}')

@@ -9,7 +9,7 @@ const thumbnails = new Map<string, Promise<string>>()
 export function loadPdf(pdfFile: string): Promise<PDFDocumentProxy> {
   let pending = documents.get(pdfFile)
   if (pending === undefined) {
-    pending = window.pyra.readPdf(pdfFile).then((data) => getDocument({ data }).promise)
+    pending = window.abstractApp.readPdf(pdfFile).then((data) => getDocument({ data }).promise)
     pending.catch(() => documents.delete(pdfFile))
     documents.set(pdfFile, pending)
   }

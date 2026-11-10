@@ -34,10 +34,10 @@ export function ContextMenu({ anchor, items, onClose }: { anchor: MenuAnchor; it
   }, [onClose])
 
   return (
-    <div ref={ref} role="menu" style={{ left: pos.x, top: pos.y }} className="pop-in fixed z-[70] min-w-[190px] rounded-lg border border-line bg-surface p-1 shadow-xl">
+    <div ref={ref} role="menu" style={{ left: pos.x, top: pos.y }} className="pop-in fixed z-[70] min-w-[200px] rounded-xl bg-surface/95 p-1 shadow-xl backdrop-blur-xl">
       {items.map((item, i) =>
         item.kind === 'separator' ? (
-          <div key={i} className="my-1 h-px bg-line" />
+          <div key={i} className="mx-2 my-1 h-px bg-line" />
         ) : (
           <button
             key={i}
@@ -47,7 +47,7 @@ export function ContextMenu({ anchor, items, onClose }: { anchor: MenuAnchor; it
               onClose()
               item.onSelect()
             }}
-            className={clsx('flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px]', item.danger === true ? 'text-red-600 hover:bg-red-500/10' : 'hover:bg-hover')}
+            className={clsx('flex h-[30px] w-full items-center gap-2.5 rounded-lg px-2 text-left text-[13px] transition-colors duration-100', item.danger === true ? 'text-red-600 hover:bg-red-500/10' : 'hover:bg-hover')}
           >
             <span className="flex w-4 justify-center text-fg-muted">{item.icon}</span>
             {item.label}

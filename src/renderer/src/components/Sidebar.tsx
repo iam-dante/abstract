@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { clsx } from 'clsx'
-import { Clock, Cloud, HardDrive, Hash, Highlighter, Inbox, MoreHorizontal, Network, Palette, PenLine, Plus, Search, Settings as SettingsIcon, SquarePen, Star, TextCursorInput, Trash2 } from 'lucide-react'
+import { CircleHelp, Clock, Cloud, HardDrive, Hash, Highlighter, Inbox, MoreHorizontal, Network, Palette, PenLine, Plus, Search, Settings as SettingsIcon, SquarePen, Star, TextCursorInput, Trash2 } from 'lucide-react'
 import { livePapers, liveProjectIds, liveProjects } from '@shared/library'
 import { PaperId, SWATCHES, type Project, type Swatch } from '@shared/schema'
 import { SWATCH_HEX } from '@/lib/colors'
@@ -11,8 +11,8 @@ import { ContextMenu, type MenuAnchor } from './Menu'
 import { IconPicker } from './IconPicker'
 import { Kbd } from './ui'
 
-export const PAPER_DRAG_TYPE = 'application/x-pyra-paper'
-const PROJECT_DRAG_TYPE = 'application/x-pyra-project'
+export const PAPER_DRAG_TYPE = 'application/x-abstract-paper'
+const PROJECT_DRAG_TYPE = 'application/x-abstract-project'
 
 function Item({
   icon,
@@ -34,11 +34,11 @@ function Item({
       type="button"
       onClick={onClick}
       className={clsx(
-        'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left text-[13px] transition-colors',
-        active === true ? 'bg-hover font-medium text-fg' : 'text-fg-muted hover:bg-hover/70 hover:text-fg'
+        'flex h-[30px] w-full items-center gap-2.5 rounded-lg px-2 text-left text-[13px] transition-[background-color,color,box-shadow] duration-150',
+        active === true ? 'bg-surface font-medium text-fg shadow-xs' : 'text-fg-muted hover:bg-hover hover:text-fg'
       )}
     >
-      <span className="flex w-4 shrink-0 justify-center">{icon}</span>
+      <span className={clsx('flex w-4 shrink-0 justify-center', active === true ? 'text-fg' : 'text-fg-subtle')}>{icon}</span>
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {trailing}
       {count !== undefined && <span className="text-[11px] text-fg-subtle tabular-nums">{count}</span>}
@@ -48,7 +48,7 @@ function Item({
 
 function SectionLabel({ children, action }: { children: ReactNode; action?: ReactNode }): ReactNode {
   return (
-    <div className="mt-4 mb-1 flex h-6 items-center justify-between px-2 text-[11px] font-medium text-fg-subtle">
+    <div className="mt-5 mb-1 flex h-6 items-center justify-between px-2 text-[12px] font-[480] text-fg-subtle">
       <span>{children}</span>
       {action}
     </div>
@@ -108,14 +108,14 @@ export function Sidebar(): ReactNode {
   }
 
   return (
-    <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-line bg-sidebar">
-      <TopBar className="justify-end pr-2">
-        <button type="button" aria-label="New draft" title="New draft" className="no-drag rounded-md p-1 text-fg-muted hover:bg-hover" onClick={() => navigate({ kind: 'newDraft' })}>
+    <aside className="flex h-full w-[236px] shrink-0 flex-col border-r border-line bg-sidebar">
+      <TopBar className="justify-end border-b-transparent pr-2.5">
+        <button type="button" aria-label="New draft" title="New draft" className="press no-drag rounded-md p-1.5 text-fg-muted transition-colors hover:bg-hover hover:text-fg" onClick={() => navigate({ kind: 'newDraft' })}>
           <SquarePen size={15} />
         </button>
       </TopBar>
 
-      <nav className="scroll-thin flex-1 overflow-y-auto px-2 pt-2 pb-3">
+      <nav className="scroll-thin flex-1 space-y-px overflow-y-auto px-2.5 pt-1 pb-3">
         <Item icon={<Search size={15} />} label="Search" onClick={() => openDialog({ kind: 'search' })} trailing={<Kbd>⌘K</Kbd>} />
         <Item icon={<Inbox size={15} />} label="Inbox" count={countFor((p) => !p.projectIds.some((id) => liveIds.has(id))) || undefined} active={isScope(route, 'inbox')} onClick={() => navigate({ kind: 'library', scope: { kind: 'inbox' } })} />
         <Item icon={<Clock size={15} />} label="Recently read" active={isScope(route, 'recent')} onClick={() => navigate({ kind: 'library', scope: { kind: 'recent' } })} />
@@ -126,7 +126,7 @@ export function Sidebar(): ReactNode {
 
         <SectionLabel
           action={
-            <button type="button" aria-label="New project" className="rounded p-0.5 hover:bg-hover" onClick={() => setCreating(true)}>
+            <button type="button" aria-label="New project" title="New project" className="press rounded-md p-1 transition-colors hover:bg-hover hover:text-fg" onClick={() => setCreating(true)}>
               <Plus size={13} />
             </button>
           }
@@ -168,7 +168,7 @@ export function Sidebar(): ReactNode {
                 e.preventDefault()
                 openProjectMenu(project, { x: e.clientX, y: e.clientY })
               }}
-              className={clsx('group relative rounded-md', dropTarget === project.id && 'ring-2 ring-accent/60')}
+              className={clsx('group relative rounded-lg transition-shadow', dropTarget === project.id && 'ring-2 ring-accent/60')}
             >
               <Item
                 icon={<ProjectGlyph icon={project.icon} color={project.color} />}
@@ -184,7 +184,7 @@ export function Sidebar(): ReactNode {
                   const box = e.currentTarget.getBoundingClientRect()
                   openProjectMenu(project, { x: box.left, y: box.bottom + 4 })
                 }}
-                className="absolute top-1/2 right-1 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded bg-sidebar text-fg-muted opacity-0 group-hover:opacity-100 hover:bg-hover focus-visible:opacity-100"
+                className="absolute top-1/2 right-1 flex h-[22px] w-[22px] -translate-y-1/2 items-center justify-center rounded-md bg-sidebar text-fg-muted opacity-0 transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100"
               >
                 <MoreHorizontal size={13} />
               </button>
@@ -206,14 +206,16 @@ export function Sidebar(): ReactNode {
         ))}
       </nav>
 
-      <div className="border-t border-line px-2 py-2">
+      <div className="space-y-px border-t border-line px-2.5 py-2.5">
+        <Item icon={<CircleHelp size={15} />} label="Guide" onClick={() => openDialog({ kind: 'guide' })} />
         <Item icon={<SettingsIcon size={15} />} label="Settings" onClick={() => openDialog({ kind: 'settings', section: 'appearance' })} />
         <Item icon={<Trash2 size={15} />} label="Trash" count={trashCount || undefined} active={route.kind === 'trash'} onClick={() => navigate({ kind: 'trash' })} />
         <button
           type="button"
           onClick={() => openDialog({ kind: 'settings', section: 'storage' })}
-          className="mt-1 flex w-full items-center gap-1.5 px-2 text-[11px] text-fg-subtle hover:text-fg-muted"
+          className="mt-1.5 flex w-full items-center gap-1.5 px-2 text-[11px] text-fg-subtle transition-colors hover:text-fg-muted"
         >
+          <span className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', saveState === 'error' ? 'bg-red-500' : saveState === 'saving' ? 'animate-pulse bg-amber-400' : 'bg-emerald-500')} />
           {storage.kind === 'drive' ? <Cloud size={12} /> : <HardDrive size={12} />}
           <span className="truncate">
             {saveState === 'error' ? 'Save failed — retrying on next change' : storage.kind === 'drive' ? `Google Drive · ${storage.account}` : `Saved on this computer${saveState === 'saving' ? ' · saving…' : ''}`}
@@ -271,7 +273,7 @@ function RenameInput({ initial, placeholder, onDone }: { initial: string; placeh
         if (e.key === 'Enter') onDone(value)
         if (e.key === 'Escape') onDone(null)
       }}
-      className="my-0.5 h-7 w-full rounded-md border border-accent bg-surface px-2 text-[13px] outline-none"
+      className="my-0.5 h-[30px] w-full rounded-lg bg-surface px-2 text-[13px] shadow-[0_0_0_1px_var(--accent),0_0_0_4px_color-mix(in_srgb,var(--accent)_18%,transparent)] outline-none"
     />
   )
 }

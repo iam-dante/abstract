@@ -3,7 +3,6 @@ import { clsx } from 'clsx'
 import {
   BookOpen,
   ChevronLeft,
-  ChevronRight,
   Clock,
   FileText,
   Folder,
@@ -119,44 +118,34 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
           <IconButton label="Back" onClick={back}>
             <ChevronLeft size={16} />
           </IconButton>
-          <IconButton label="Forward" disabled>
-            <ChevronRight size={16} />
-          </IconButton>
-          <span className="ml-1">{heading.crumb}</span>
+          <span className="ml-1.5">{heading.crumb}</span>
           <span className="text-fg-subtle">/</span>
-          <Folder size={14} className="text-fg-subtle" />
-          <span className="text-fg">{heading.title}</span>
+          <span className="font-medium text-fg">{heading.title}</span>
         </div>
         <div className="no-drag flex items-center gap-1 text-[12px] text-fg-subtle">
-          {lastEdit > 0 && <span className="mr-2">Edited {timeAgo(lastEdit)}</span>}
-          <IconButton label="Star">
-            <Star size={15} />
-          </IconButton>
-          <IconButton label="More">
-            <MoreHorizontal size={15} />
-          </IconButton>
+          {lastEdit > 0 && <span className="mr-1">Edited {timeAgo(lastEdit)}</span>}
         </div>
       </TopBar>
 
       <div className="scroll-thin flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1080px] px-12 pt-6 pb-16">
+        <div className="mx-auto max-w-[1080px] px-12 pt-10 pb-20">
           {project !== undefined ? (
             <ProjectHeading project={project} />
           ) : (
             <>
-              <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft">{heading.icon}</div>
-              <h1 className="text-[30px] leading-tight font-bold tracking-[-0.01em]">{heading.title}</h1>
-              {heading.description !== '' && <p className="mt-2 text-[14px] text-fg-muted">{heading.description}</p>}
+              <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft shadow-[inset_0_0_0_1px_var(--ring)]">{heading.icon}</div>
+              <h1 className="page-title">{heading.title}</h1>
+              {heading.description !== '' && <p className="mt-2 max-w-[620px] text-[14px] leading-[20px] text-fg-muted">{heading.description}</p>}
             </>
           )}
-          <div className="mt-3 flex items-center gap-4 text-[12px] text-fg-muted">
+          <div className="mt-4 flex items-center gap-4 text-[12px] text-fg-subtle">
             <span className="flex items-center gap-1.5"><FileText size={13} />{scoped.length} papers</span>
             <span className="flex items-center gap-1.5"><Highlighter size={13} />{highlights.length} highlights</span>
             <span className="flex items-center gap-1.5"><MessageSquare size={13} />{notes} notes</span>
             <span className="flex items-center gap-1.5"><Link2 size={13} />{links} links</span>
           </div>
 
-          <div className="mt-7 flex items-center justify-between border-b border-line pb-2.5">
+          <div className="mt-8 flex items-center justify-between border-b border-line pb-2.5">
             <div className="flex items-center gap-1" role="tablist">
               {FILTERS.map((f) => {
                 const active = filter.kind === f.filter.kind && (f.filter.kind === 'all' || (filter.kind === 'status' && filter.status === f.filter.status))
@@ -167,7 +156,7 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
                     aria-selected={active}
                     type="button"
                     onClick={() => setFilter(f.filter)}
-                    className={clsx('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px]', active ? 'bg-muted font-medium text-fg' : 'text-fg-muted hover:text-fg')}
+                    className={clsx('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] transition-colors', active ? 'bg-muted font-medium text-fg' : 'text-fg-muted hover:text-fg')}
                   >
                     {f.label}
                     <span className="text-[11px] text-fg-subtle">{counts[f.key]}</span>
@@ -186,7 +175,7 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
                   onChange={(e) => setSearch(e.target.value)}
                   onBlur={() => search === '' && setSearching(false)}
                   placeholder="Filter by title, author, venue…"
-                  className="h-7 w-56 rounded-md border border-line bg-surface px-2 text-[12px] outline-none focus:border-accent"
+                  className="pop-in h-7 w-56 rounded-lg bg-surface px-2.5 text-[12px] shadow-xs outline-none focus:shadow-[0_0_0_1px_var(--accent),0_0_0_4px_color-mix(in_srgb,var(--accent)_18%,transparent)]"
                 />
               ) : (
                 <IconButton label="Search papers" onClick={() => setSearching(true)}>
@@ -223,25 +212,25 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
           </div>
 
           {layout === 'grid' ? (
-            <div className="mt-5 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-4">
+            <div key={`${filter.kind}-${layout}`} className="stagger mt-6 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5">
               {papers.map((paper) => (
                 <PaperCard key={paper.id} paper={paper} />
               ))}
               <DropCard />
             </div>
           ) : (
-            <div className="mt-3">
+            <div key={`${filter.kind}-${layout}`} className="stagger mt-5 overflow-hidden rounded-xl bg-surface shadow-xs">
               {papers.map((paper) => (
                 <PaperRow key={paper.id} paper={paper} />
               ))}
             </div>
           )}
-          {papers.length === 0 && <p className="mt-6 text-center text-[13px] text-fg-subtle">{search !== '' ? `No papers match “${search}”.` : 'No papers here yet. Drop PDFs anywhere in this window to add them.'}</p>}
+          {papers.length === 0 && <p className="mt-10 text-center text-[13px] text-fg-subtle">{search !== '' ? `No papers match “${search}”.` : 'No papers here yet. Drop PDFs anywhere in this window to add them.'}</p>}
         </div>
       </div>
 
       {dragging && (
-        <div className="pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-xl border-2 border-dashed border-accent bg-accent-soft/80">
+        <div className="fade-in pointer-events-none absolute inset-3 z-40 flex items-center justify-center rounded-2xl border-[1.5px] border-dashed border-accent bg-accent-soft/80 backdrop-blur-sm">
           <div className="text-center">
             <Upload size={24} className="mx-auto mb-2 text-accent" />
             <p className="text-[14px] font-medium">Drop PDFs to add them to {heading.title}</p>
@@ -278,17 +267,17 @@ function Thumbnail({ paper }: { paper: Paper }): ReactNode {
   }, [paper.pdfFile])
 
   return (
-    <div className="flex h-[132px] items-end justify-center overflow-hidden rounded-t-lg bg-muted px-8 pt-4">
+    <div className="flex h-[140px] items-end justify-center overflow-hidden bg-muted px-9 pt-5">
       {src !== null ? (
-        <img src={src} alt="" className="h-full w-auto rounded-t-sm object-cover object-top shadow-[0_0_0_1px_rgb(0_0_0/0.06),0_4px_12px_rgb(0_0_0/0.08)]" />
+        <img src={src} alt="" className="h-full w-auto rounded-t-[3px] object-cover object-top shadow-[0_0_0_1px_rgb(0_0_0/0.05),0_2px_4px_rgb(0_0_0/0.04),0_8px_20px_rgb(0_0_0/0.06)] transition-transform duration-500 ease-[var(--ease-smooth)] group-hover:-translate-y-1" />
       ) : (
-        <div className="flex h-full w-[118px] flex-col gap-1.5 rounded-t-sm bg-white p-3 shadow-[0_0_0_1px_rgb(0_0_0/0.06),0_4px_12px_rgb(0_0_0/0.08)] dark:bg-[#ddd]">
+        <div className="flex h-full w-[118px] flex-col gap-1.5 rounded-t-[3px] bg-white p-3 shadow-[0_0_0_1px_rgb(0_0_0/0.05),0_2px_4px_rgb(0_0_0/0.04),0_8px_20px_rgb(0_0_0/0.06)] transition-transform duration-500 ease-[var(--ease-smooth)] group-hover:-translate-y-1 dark:bg-[#ddd]">
           <div className="mx-auto h-1.5 w-3/4 rounded bg-neutral-400" />
           <div className="mx-auto mb-1 h-1 w-1/2 rounded bg-neutral-300" />
           {[90, 100, 80, 95].map((w, i) => (
             <div key={i} className="h-1 rounded bg-neutral-200" style={{ width: `${w}%` }} />
           ))}
-          <div className="mt-1 h-6 w-1/2 rounded-sm bg-blue-200/70" />
+          <div className="mt-1 h-6 w-1/2 rounded-sm bg-neutral-100" />
         </div>
       )}
     </div>
@@ -321,7 +310,7 @@ function ProjectHeading({ project }: { project: Project }): ReactNode {
           const box = e.currentTarget.getBoundingClientRect()
           setPicker({ x: box.left, y: box.bottom + 6 })
         }}
-        className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft transition-shadow hover:ring-2 hover:ring-accent/40"
+        className="press mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft shadow-[inset_0_0_0_1px_var(--ring)] transition-[box-shadow,transform] hover:shadow-[inset_0_0_0_1px_var(--ring),0_0_0_3px_color-mix(in_srgb,var(--accent)_25%,transparent)]"
       >
         <ProjectGlyph icon={project.icon} color={project.color} size={22} />
       </button>
@@ -337,7 +326,7 @@ function ProjectHeading({ project }: { project: Project }): ReactNode {
             e.currentTarget.blur()
           }
         }}
-        className="-ml-1 w-full rounded-md bg-transparent px-1 text-[30px] leading-tight font-bold tracking-[-0.01em] outline-none hover:bg-hover/60 focus:bg-hover/60"
+        className="page-title -ml-1.5 w-full rounded-lg bg-transparent px-1.5 outline-none transition-colors hover:bg-hover/60 focus:bg-hover/60"
       />
       <input
         aria-label="Project description"
@@ -346,7 +335,7 @@ function ProjectHeading({ project }: { project: Project }): ReactNode {
         onChange={(e) => setDescription(e.target.value)}
         onBlur={() => description !== project.description && updateProject(project.id, { description: description.trim() })}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-        className="-ml-1 mt-1 w-full rounded-md bg-transparent px-1 text-[14px] text-fg-muted outline-none placeholder:text-fg-subtle hover:bg-hover/60 focus:bg-hover/60"
+        className="-ml-1.5 mt-1.5 w-full rounded-md bg-transparent px-1.5 text-[14px] leading-[22px] text-fg-muted outline-none transition-colors placeholder:text-fg-subtle hover:bg-hover/60 focus:bg-hover/60"
       />
       {picker !== null && <IconPicker project={project} anchor={picker} onClose={() => setPicker(null)} />}
     </>
@@ -413,11 +402,11 @@ function PaperCard({ paper }: { paper: Paper }): ReactNode {
     <button
       type="button"
       onClick={() => openPaper(paper.id)}
-      className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-line bg-surface text-left transition-shadow hover:shadow-[0_4px_16px_rgb(0_0_0/0.08)]"
+      className="lift flex h-full w-full flex-col overflow-hidden rounded-xl bg-surface text-left shadow-xs"
     >
       <Thumbnail paper={paper} />
-      <div className="flex flex-1 flex-col border-t border-line px-3.5 pt-3 pb-3">
-        <h3 className="line-clamp-2 min-h-[38px] text-[13.5px] leading-[19px] font-semibold">{paper.title}</h3>
+      <div className="flex flex-1 flex-col border-t border-line px-4 pt-3.5 pb-3.5">
+        <h3 className="line-clamp-2 min-h-[38px] text-[13.5px] leading-[19px] font-medium tracking-[-0.01em]">{paper.title}</h3>
         <p className="mt-2 truncate text-[12px] text-fg-muted">{formatAuthors(paper.authors)}</p>
         <div className="mt-1.5 flex flex-wrap gap-1">
           {venueChip}
@@ -440,7 +429,7 @@ function PaperCard({ paper }: { paper: Paper }): ReactNode {
         const box = e.currentTarget.getBoundingClientRect()
         open({ x: box.left, y: box.bottom + 4 })
       }}
-      className="absolute top-2 right-2 z-10 flex h-6 w-6 items-center justify-center rounded-md border border-line bg-surface text-fg-muted opacity-0 shadow-sm group-hover:opacity-100 hover:text-fg focus-visible:opacity-100"
+      className="absolute top-2.5 right-2.5 z-10 flex h-6 w-6 items-center justify-center rounded-md bg-surface/90 text-fg-muted opacity-0 shadow-sm backdrop-blur transition-opacity group-hover:opacity-100 hover:text-fg focus-visible:opacity-100"
     >
       <MoreHorizontal size={14} />
     </button>
@@ -455,7 +444,7 @@ function PaperRow({ paper }: { paper: Paper }): ReactNode {
   return (
     <>
     {menu}
-    <button type="button" {...dragProps} onClick={() => openPaper(paper.id)} className="flex w-full items-center gap-4 border-b border-line px-2 py-2.5 text-left hover:bg-hover/60">
+    <button type="button" {...dragProps} onClick={() => openPaper(paper.id)} className="flex w-full items-center gap-4 border-b border-line px-4 py-3 text-left transition-colors last:border-b-0 hover:bg-hover/60">
       <FileText size={16} className="shrink-0 text-fg-subtle" />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[13px] font-medium">{paper.title}</div>
@@ -477,9 +466,9 @@ function DropCard(): ReactNode {
     <button
       type="button"
       onClick={() => void pickAndImport()}
-      className="flex min-h-[260px] flex-col items-center justify-center rounded-lg border border-dashed border-line text-fg-muted hover:border-accent hover:text-fg"
+      className="flex min-h-[270px] flex-col items-center justify-center rounded-xl border border-dashed border-[color-mix(in_srgb,var(--fg)_16%,transparent)] text-fg-muted transition-colors hover:border-accent hover:bg-accent-soft/40 hover:text-fg"
     >
-      <span className="mb-3 flex h-9 w-9 items-center justify-center rounded-full bg-muted">
+      <span className="mb-3 flex h-9 w-9 items-center justify-center rounded-full bg-surface shadow-sm">
         <Upload size={16} />
       </span>
       <span className="text-[13px] font-medium">Drop PDFs here</span>

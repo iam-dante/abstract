@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { ChevronLeft, Copy, Folder, Link2, Minus, Moon, PanelRight, Plus, Quote, StickyNote, Sun, Trash2, FileWarning, Upload } from 'lucide-react'
 import { clsx } from 'clsx'
+import { tidyNote } from '@/lib/notes'
 import { cleanQuote } from '@shared/library'
 import { HIGHLIGHT_COLORS, type HighlightColor, type HighlightId, type Paper } from '@shared/schema'
 import { highlightsFor } from '@shared/library'
@@ -12,7 +13,7 @@ import { PdfViewer, type PdfSelection, type PdfViewerHandle } from '@/components
 import { NotesPanel } from '@/components/NotesPanel'
 import { PanelResizer } from '@/components/PanelResizer'
 import { TopBar } from '@/components/TopBar'
-import { Button, IconButton } from '@/components/ui'
+import { Button, IconButton, segmentedClass, segmentActiveClass } from '@/components/ui'
 
 type Popover = { kind: 'selection'; selection: PdfSelection } | { kind: 'highlight'; id: HighlightId; anchor: { x: number; y: number } } | null
 
@@ -128,7 +129,7 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
   }
 
   const attachPdf = async (): Promise<void> => {
-    const [file] = await window.pyra.pickPdfs()
+    const [file] = await window.abstractApp.pickPdfs()
     if (file === undefined) return
     updatePaper(paper.id, { pdfFile: file.pdfFile, pageCount: file.pageCount })
   }
@@ -142,16 +143,16 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
               <ChevronLeft size={16} />
             </IconButton>
             {project !== undefined && (
-              <button type="button" className="flex max-w-[40%] shrink-0 items-center gap-1 rounded px-1 whitespace-nowrap hover:bg-hover" onClick={() => navigate({ kind: 'library', scope: { kind: 'project', projectId: project.id } })}>
+              <button type="button" className="flex max-w-[40%] shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 whitespace-nowrap transition-colors hover:bg-hover hover:text-fg" onClick={() => navigate({ kind: 'library', scope: { kind: 'project', projectId: project.id } })}>
                 <Folder size={13} className="shrink-0" />
                 <span className="truncate">{project.name}</span>
               </button>
             )}
             <span className="text-fg-subtle">/</span>
-            <span className="truncate text-fg">{paper.title}</span>
+            <span className="truncate font-medium text-fg">{paper.title}</span>
           </div>
           <div className="no-drag flex shrink-0 items-center gap-1 text-[12px] text-fg-muted">
-            <div className="flex items-center rounded-md border border-line">
+            <div className={segmentedClass}>
               <IconButton label="Zoom out" className="h-6" onClick={zoomOut}>
                 <Minus size={13} />
               </IconButton>
@@ -172,11 +173,11 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
             <span className="ml-2 w-14 text-center tabular-nums" data-testid="page-indicator">
               {page} / {doc?.numPages ?? paper.pageCount}
             </span>
-            <div className="mr-1 flex items-center rounded-md border border-line p-0.5" role="group" aria-label="Paper theme">
-              <IconButton label="Light paper" aria-pressed={paperTheme === 'light'} className={clsx('h-6 min-w-6', paperTheme === 'light' && 'bg-muted text-fg')} onClick={() => updateSettings({ paperTheme: 'light' })}>
+            <div className={clsx(segmentedClass, 'mr-1')} role="group" aria-label="Paper theme">
+              <IconButton label="Light paper" aria-pressed={paperTheme === 'light'} className={clsx('h-6 min-w-6', paperTheme === 'light' && segmentActiveClass)} onClick={() => updateSettings({ paperTheme: 'light' })}>
                 <Sun size={13} />
               </IconButton>
-              <IconButton label="Dark paper" aria-pressed={paperTheme === 'dark'} className={clsx('h-6 min-w-6', paperTheme === 'dark' && 'bg-muted text-fg')} onClick={() => updateSettings({ paperTheme: 'dark' })}>
+              <IconButton label="Dark paper" aria-pressed={paperTheme === 'dark'} className={clsx('h-6 min-w-6', paperTheme === 'dark' && segmentActiveClass)} onClick={() => updateSettings({ paperTheme: 'dark' })}>
                 <Moon size={13} />
               </IconButton>
             </div>
@@ -288,7 +289,7 @@ function SelectionToolbar({
 }): ReactNode {
   const labels = useLibrary().settings.highlightLabels
   return (
-    <div style={placeAbove(anchor, 470)} className="pop-in z-30 flex h-9 items-center gap-0.5 rounded-lg border border-line bg-surface px-1.5 shadow-xl" onMouseDown={(e) => e.preventDefault()} data-testid="selection-toolbar">
+    <div style={placeAbove(anchor, 470)} className="pop-in z-30 flex h-9 items-center gap-0.5 rounded-xl bg-surface px-1.5 shadow-xl" onMouseDown={(e) => e.preventDefault()} data-testid="selection-toolbar">
       {HIGHLIGHT_COLORS.map((c, i) => (
         <button key={c} type="button" aria-label={`Highlight ${c}`} title={`${labels[c] ?? c} (${i + 1})`} onClick={() => onColor(c)} className="flex h-7 w-6 items-center justify-center rounded hover:bg-hover">
           <span className="h-3.5 w-3.5 rounded-full ring-1 ring-black/10" style={{ backgroundColor: HIGHLIGHT_HEX[c] }} />
@@ -323,7 +324,7 @@ function HighlightPopover({ id, anchor, onClose }: { id: HighlightId; anchor: { 
   const highlight = library.highlights.find((h) => h.id === id)
   if (highlight === undefined) return null
   return (
-    <div style={placeAbove(anchor, 300)} className="pop-in z-30 rounded-lg border border-line bg-surface p-2 shadow-xl" data-testid="highlight-popover">
+    <div style={placeAbove(anchor, 300)} className="pop-in z-30 rounded-xl bg-surface p-2 shadow-xl" data-testid="highlight-popover">
       <div className="flex items-center gap-0.5">
         {HIGHLIGHT_COLORS.map((c) => (
           <button key={c} type="button" aria-label={`Change to ${c}`} onClick={() => update(id, { color: c })} className="flex h-7 w-6 items-center justify-center rounded hover:bg-hover">
@@ -348,6 +349,10 @@ function HighlightPopover({ id, anchor, onClose }: { id: HighlightId; anchor: { 
         value={highlight.comment}
         placeholder="Add a note…"
         onChange={(e) => update(id, { comment: e.target.value })}
+        onBlur={(e) => {
+          const tidy = tidyNote(e.target.value)
+          if (tidy !== e.target.value) update(id, { comment: tidy })
+        }}
         className="mt-1.5 h-16 w-full resize-none rounded-md border border-line bg-app p-2 text-[12px] outline-none focus:border-accent"
       />
     </div>

@@ -7,16 +7,23 @@ import { z } from 'zod'
 import { Channel } from '@shared/ipc'
 import { Draft } from '@shared/schema'
 import { createLibraryStore } from './store'
+import { legacyFolders, libraryFolder, resolveDataRoot } from './dataDir'
 import { createGoogleDrive } from './google'
 import { createLatexService, IMAGE_EXTENSIONS } from './latex'
+import { BackupError, backupFileName, exportBackup, inspectBackup, restoreBackup, restoreDroppedBackup } from './backup'
+import type { BackupInfo } from '@shared/ipc'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const dataRoot = process.env.PYRA_DATA_DIR ?? join(app.getPath('userData'), 'library')
-const store = createLibraryStore(dataRoot)
+const dataRoot = process.env.ABSTRACT_DATA_DIR ?? resolveDataRoot(libraryFolder(app.getPath('documents')), legacyFolders(app.getPath('userData'), app.getPath('appData')))
+const store = createLibraryStore(dataRoot, process.env.ABSTRACT_SEED === 'demo' ? 'demo' : 'starter')
 const drive = createGoogleDrive({ configDir: dataRoot, libraryDir: dataRoot })
 const latex = createLatexService(dataRoot)
 
-protocol.registerSchemesAsPrivileged([{ scheme: 'pyra-asset', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
+protocol.registerSchemesAsPrivileged([{ scheme: 'abstract-asset', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
+
+let restoredOnStart: BackupInfo | null = null
+/** Errors meant for the user keep their message; anything else gets a generic one in the log. */
+const userFacing = (error: unknown): Error => (error instanceof BackupError ? new Error(error.message) : (error as Error))
 
 const DraftRef = z.object({ draftId: z.string().regex(/^[\w-]+$/) })
 
@@ -30,10 +37,10 @@ function createWindow(): BrowserWindow {
     minWidth: 1024,
     minHeight: 640,
     show: false,
-    title: 'Pyra',
+    title: 'Abstract',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     trafficLightPosition: { x: 18, y: 18 },
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b1b1d' : '#ffffff',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#131315' : '#fdfdfc',
     webPreferences: {
       preload: join(here, '../preload/index.cjs'),
       contextIsolation: true,
@@ -64,7 +71,7 @@ function createWindow(): BrowserWindow {
 }
 
 function registerAssetProtocol(): void {
-  protocol.handle('pyra-asset', (request) => {
+  protocol.handle('abstract-asset', (request) => {
     try {
       const url = new URL(request.url)
       const draftId = url.hostname
@@ -125,6 +132,36 @@ function registerIpc(): void {
     return target
   })
 
+  ipcMain.handle(Channel.dataDir, () => dataRoot)
+  ipcMain.handle(Channel.revealDataDir, async () => {
+    await mkdir(dataRoot, { recursive: true })
+    await shell.openPath(dataRoot)
+  })
+  ipcMain.handle(Channel.backupExport, async (event) => {
+    await store.flush()
+    const target = await saveDialog(event, { title: 'Save library backup', defaultPath: join(app.getPath('documents'), backupFileName()), buttonLabel: 'Save backup', filters: [{ name: 'Zip archive', extensions: ['zip'] }] })
+    if (target === null) return null
+    return exportBackup(dataRoot, target, app.getVersion()).catch((error: unknown) => Promise.reject(userFacing(error)))
+  })
+  ipcMain.handle(Channel.backupPick, async (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender)
+    const options: Electron.OpenDialogOptions = { title: 'Choose a library backup', buttonLabel: 'Choose', properties: ['openFile'], filters: [{ name: 'Abstract backup', extensions: ['zip'] }] }
+    const result = win === null ? await dialog.showOpenDialog(options) : await dialog.showOpenDialog(win, options)
+    const path = result.filePaths[0]
+    if (result.canceled || path === undefined) return null
+    return inspectBackup(path).catch((error: unknown) => Promise.reject(userFacing(error)))
+  })
+  ipcMain.handle(Channel.backupRestore, async (_event, raw: unknown) => {
+    const path = z.string().min(1).parse(raw)
+    await store.flush()
+    const { previous } = await restoreBackup(path, dataRoot).catch((error: unknown) => Promise.reject(userFacing(error)))
+    return { previous }
+  })
+  ipcMain.handle(Channel.restoredOnStart, () => {
+    const info = restoredOnStart
+    restoredOnStart = null
+    return info
+  })
   ipcMain.handle(Channel.loadLibrary, () => store.load())
   ipcMain.handle(Channel.saveLibrary, (_event, raw: unknown) => store.save(raw))
   ipcMain.handle(Channel.importPdfs, (_event, raw: unknown) => Promise.all(PdfPaths.parse(raw).map((p) => store.importPdf(p))))
@@ -171,7 +208,13 @@ function registerIpc(): void {
   })
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  // A backup zip dropped into an empty library folder (for example on a new computer) is
+  // unpacked before the library loads, so the app opens where the user left off.
+  restoredOnStart = await restoreDroppedBackup(dataRoot).catch((error: unknown) => {
+    console.error('could not restore the backup found in the library folder', error)
+    return null
+  })
   registerAssetProtocol()
   registerIpc()
   createWindow()

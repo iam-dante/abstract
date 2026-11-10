@@ -9,7 +9,7 @@ function showImported(files: ImportedPdf[]): void {
 }
 
 export async function pickAndImport(): Promise<void> {
-  showImported(await window.pyra.pickPdfs())
+  showImported(await window.abstractApp.pickPdfs())
 }
 
 export async function importDroppedFiles(files: File[]): Promise<void> {
@@ -20,7 +20,7 @@ export async function importDroppedFiles(files: File[]): Promise<void> {
     return
   }
   try {
-    showImported(await window.pyra.importPdfs(pdfs.map((f) => window.pyra.pathForFile(f))))
+    showImported(await window.abstractApp.importPdfs(pdfs.map((f) => window.abstractApp.pathForFile(f))))
   } catch (error) {
     notify(`Could not import: ${error instanceof Error ? error.message : String(error)}`)
   }

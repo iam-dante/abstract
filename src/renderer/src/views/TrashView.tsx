@@ -35,7 +35,7 @@ export function TrashView(): ReactNode {
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-muted text-fg-muted">
             <Trash2 size={22} />
           </div>
-          <h1 className="text-[30px] font-bold tracking-[-0.01em]">Trash</h1>
+          <h1 className="page-title">Trash</h1>
           <p className="mt-2 text-[14px] text-fg-muted">Restore anything you removed, or delete it for good.</p>
 
           {empty && <p className="mt-10 rounded-lg border border-dashed border-line p-8 text-center text-[13px] text-fg-subtle">Trash is empty.</p>}

@@ -108,6 +108,7 @@ export const Settings = z.object({
   pageTint: PageTint,
   paperTheme: z.enum(['light', 'dark']).default('light'),
   readerPanelWidth: z.number().min(280).max(900).default(440),
+  onboarded: z.boolean().default(false),
   highlightLabels: z.record(HighlightColor, z.string()),
   storage: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('local') }),

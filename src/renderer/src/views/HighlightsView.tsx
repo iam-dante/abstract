@@ -21,7 +21,7 @@ export function HighlightsView(): ReactNode {
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
             <Highlighter size={22} />
           </div>
-          <h1 className="text-[30px] font-bold tracking-[-0.01em]">All highlights</h1>
+          <h1 className="page-title">All highlights</h1>
           <p className="mt-2 text-[14px] text-fg-muted">Every passage you marked, grouped by paper.</p>
           <div className="mt-5 flex items-center gap-1.5 border-b border-line pb-3">
             <button type="button" onClick={() => setColor(null)} className={clsx('h-7 rounded-md px-2.5 text-[12px]', color === null ? 'bg-muted font-medium' : 'text-fg-muted')}>

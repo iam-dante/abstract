@@ -2,6 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import 'katex/dist/katex.min.css'
 import 'pdfjs-dist/web/pdf_viewer.css'
+import '@fontsource-variable/inter/index.css'
 import './styles.css'
 import { App } from './App'
 

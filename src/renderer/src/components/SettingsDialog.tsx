@@ -1,17 +1,20 @@
-import { useEffect, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { timeAgo } from '@/lib/time'
 import { clsx } from 'clsx'
-import { Check, Cloud, HardDrive, Highlighter, Keyboard, Link2, Lock, Monitor, Moon, Palette, BookOpen, Sun, X } from 'lucide-react'
+import { ArchiveRestore, Check, Cloud, Download, FolderOpen, HardDrive, Laptop, Highlighter, Keyboard, Link2, Lock, Monitor, Moon, Palette, BookOpen, Sun, X } from 'lucide-react'
 import { HIGHLIGHT_COLORS, SWATCHES, type Settings } from '@shared/schema'
 import { HIGHLIGHT_HEX, SWATCH_HEX } from '@/lib/colors'
 import { useLibrary, useStore, type SettingsSection } from '@/state/store'
 import { Button, IconButton, Kbd, Toggle } from './ui'
+import type { BackupInfo } from '@shared/ipc'
+
+const APP_VERSION = import.meta.env.VITE_APP_VERSION ?? '0.2.0'
 
 const SECTIONS: Array<{ id: SettingsSection; label: string; icon: ReactNode }> = [
   { id: 'appearance', label: 'Appearance', icon: <Palette size={14} /> },
   { id: 'reading', label: 'Reading', icon: <BookOpen size={14} /> },
   { id: 'highlights', label: 'Highlights', icon: <Highlighter size={14} /> },
-  { id: 'storage', label: 'Storage & sync', icon: <Cloud size={14} /> },
+  { id: 'storage', label: 'Storage & backup', icon: <HardDrive size={14} /> },
   { id: 'shortcuts', label: 'Shortcuts', icon: <Keyboard size={14} /> },
   { id: 'import', label: 'Linking', icon: <Link2 size={14} /> }
 ]
@@ -20,7 +23,7 @@ const TITLES: Record<SettingsSection, string> = {
   appearance: 'Appearance',
   reading: 'Reading',
   highlights: 'Highlights',
-  storage: 'Storage & sync',
+  storage: 'Storage & backup',
   shortcuts: 'Shortcuts',
   import: 'Linking'
 }
@@ -28,32 +31,39 @@ const TITLES: Record<SettingsSection, string> = {
 export function SettingsDialog({ section }: { section: SettingsSection }): ReactNode {
   const close = useStore((s) => s.closeDialog)
   const openDialog = useStore((s) => s.openDialog)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [close])
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-6 dark:bg-black/50" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <div role="dialog" aria-modal="true" aria-label="Settings" className="pop-in flex h-[620px] w-[860px] max-w-full overflow-hidden rounded-xl border border-line bg-surface shadow-2xl">
-        <nav className="flex w-[200px] shrink-0 flex-col border-r border-line bg-sidebar p-2">
-          <div className="px-2 pt-2 pb-2 text-[11px] font-medium text-fg-subtle">Settings</div>
+    <div className="fade-in fixed inset-0 z-50 flex items-center justify-center bg-[var(--backdrop)] p-6 backdrop-blur-[3px]" onMouseDown={(e) => e.target === e.currentTarget && close()}>
+      <div role="dialog" aria-modal="true" aria-label="Settings" className="pop-in flex h-[620px] w-[860px] max-w-full overflow-hidden rounded-2xl bg-surface shadow-2xl">
+        <nav className="flex w-[208px] shrink-0 flex-col gap-px border-r border-line bg-sidebar p-2.5">
+          <div className="px-2 pt-2 pb-2.5 text-[12px] font-[480] text-fg-subtle">Settings</div>
           {SECTIONS.map((s) => (
             <button
               key={s.id}
               type="button"
               onClick={() => openDialog({ kind: 'settings', section: s.id })}
-              className={clsx('flex h-7 items-center gap-2 rounded-md px-2 text-[13px]', section === s.id ? 'bg-hover font-medium text-fg' : 'text-fg-muted hover:bg-hover/70')}
+              className={clsx('flex h-[30px] items-center gap-2.5 rounded-lg px-2 text-[13px] transition-[background-color,color,box-shadow]', section === s.id ? 'bg-surface font-medium text-fg shadow-xs' : 'text-fg-muted hover:bg-hover hover:text-fg')}
             >
               {s.icon}
               {s.label}
             </button>
           ))}
-          <div className="mt-auto px-2 pb-1 text-[11px] text-fg-subtle">Pyra 0.1.0</div>
+          <div className="mt-auto px-2 pb-1 text-[11px] text-fg-subtle">Abstract {APP_VERSION}</div>
         </nav>
         <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex items-center justify-between px-7 pt-5 pb-1">
-            <h2 className="text-[18px] font-semibold">{TITLES[section]}</h2>
+          <div className="flex items-center justify-between px-8 pt-6 pb-1">
+            <h2 className="text-[18px] font-semibold tracking-[-0.015em]">{TITLES[section]}</h2>
             <IconButton label="Close settings" onClick={close}>
               <X size={15} />
             </IconButton>
           </div>
-          <div className="scroll-thin flex-1 overflow-y-auto px-7 pb-7">
+          <div key={section} className="fade-in scroll-thin flex-1 overflow-y-auto px-8 pb-8">
             {section === 'appearance' && <Appearance />}
             {section === 'reading' && <Reading />}
             {section === 'highlights' && <Highlights />}
@@ -70,7 +80,7 @@ export function SettingsDialog({ section }: { section: SettingsSection }): React
 function Group({ title, hint, children }: { title: string; hint?: string; children: ReactNode }): ReactNode {
   return (
     <section className="border-b border-line py-5 last:border-b-0">
-      <h3 className="text-[13px] font-semibold">{title}</h3>
+      <h3 className="text-[13px] font-medium">{title}</h3>
       {hint !== undefined && <p className="mt-0.5 mb-3 text-[12px] text-fg-muted">{hint}</p>}
       {hint === undefined && <div className="mb-3" />}
       {children}
@@ -99,7 +109,7 @@ function ThemeCard({ theme, active, onClick }: { theme: Settings['theme']; activ
   const icon = { light: <Sun size={12} />, dark: <Moon size={12} />, system: <Monitor size={12} /> }[theme]
   return (
     <button type="button" onClick={onClick} aria-pressed={active} className="flex flex-col gap-1.5 text-left">
-      <div className={clsx('h-[86px] w-[150px] overflow-hidden rounded-lg border-2', active ? 'border-accent' : 'border-line')}>
+      <div className={clsx('h-[86px] w-[150px] overflow-hidden rounded-xl transition-shadow', active ? 'shadow-[0_0_0_2px_var(--accent),0_0_0_5px_color-mix(in_srgb,var(--accent)_18%,transparent)]' : 'shadow-xs hover:shadow-sm')}>
         {theme === 'system' ? (
           <div className="flex h-full">
             <div className="w-1/2 overflow-hidden">{preview(false)}</div>
@@ -121,7 +131,7 @@ function Appearance(): ReactNode {
   const [settings, update] = useSettings()
   return (
     <>
-      <Group title="Theme" hint="Choose how Pyra looks. System follows your OS setting.">
+      <Group title="Theme" hint="Choose how Abstract looks. System follows your OS setting.">
         <div className="flex gap-4">
           {(['light', 'dark', 'system'] as const).map((t) => (
             <ThemeCard key={t} theme={t} active={settings.theme === t} onClick={() => update({ theme: t })} />
@@ -143,7 +153,7 @@ function Appearance(): ReactNode {
               {settings.accent === swatch && <Check size={12} className="text-white" />}
             </button>
           ))}
-          <span className="ml-2 rounded border border-line px-2 py-0.5 font-mono text-[11px] text-fg-muted">{SWATCH_HEX[settings.accent]}</span>
+          <span className="ml-2 rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-fg-muted">{SWATCH_HEX[settings.accent]}</span>
         </div>
       </Group>
       <ReadingControls />
@@ -167,7 +177,7 @@ function ReadingControls(): ReactNode {
   return (
     <div className="grid grid-cols-2 gap-6 border-b border-line py-5">
       <div>
-        <h3 className="text-[13px] font-semibold">Reading font</h3>
+        <h3 className="text-[13px] font-medium">Reading font</h3>
         <p className="mt-0.5 mb-3 text-[12px] text-fg-muted">Used for notes and the LaTeX preview.</p>
         <div className="flex gap-2">
           {fonts.map((f) => (
@@ -176,7 +186,7 @@ function ReadingControls(): ReactNode {
               type="button"
               aria-pressed={settings.readingFont === f.id}
               onClick={() => update({ readingFont: f.id })}
-              className={clsx('flex h-[62px] w-[70px] flex-col items-center justify-center rounded-lg border-2', settings.readingFont === f.id ? 'border-accent bg-accent-soft' : 'border-line')}
+              className={clsx('flex h-[62px] w-[70px] flex-col items-center justify-center rounded-xl transition-shadow', settings.readingFont === f.id ? 'bg-accent-soft shadow-[0_0_0_2px_var(--accent)]' : 'bg-surface shadow-xs hover:shadow-sm')}
             >
               <span className={clsx('text-[20px]', f.className)}>Ag</span>
               <span className="text-[11px] text-fg-muted">{f.label}</span>
@@ -185,12 +195,12 @@ function ReadingControls(): ReactNode {
         </div>
       </div>
       <div>
-        <h3 className="text-[13px] font-semibold">Page tint</h3>
+        <h3 className="text-[13px] font-medium">Page tint</h3>
         <p className="mt-0.5 mb-3 text-[12px] text-fg-muted">Tints the PDF page to reduce glare.</p>
         <div className="flex gap-2">
           {tints.map((t) => (
             <button key={t.id} type="button" aria-pressed={settings.pageTint === t.id} onClick={() => update({ pageTint: t.id })} className="flex flex-col items-center gap-1">
-              <span className={clsx('h-[46px] w-[46px] rounded-md border-2', settings.pageTint === t.id ? 'border-accent' : 'border-line')} style={{ backgroundColor: t.bg }} />
+              <span className={clsx('h-[46px] w-[46px] rounded-lg transition-shadow', settings.pageTint === t.id ? 'shadow-[0_0_0_2px_var(--accent),0_0_0_5px_color-mix(in_srgb,var(--accent)_18%,transparent)]' : 'shadow-xs')} style={{ backgroundColor: t.bg }} />
               <span className="text-[11px] text-fg-muted">{t.label}</span>
             </button>
           ))}
@@ -210,7 +220,7 @@ function Highlights(): ReactNode {
     <Group title="Highlight colors" hint="Give each color a meaning. Labels show in the selection toolbar and the notes panel.">
       <div className="grid grid-cols-2 gap-2">
         {HIGHLIGHT_COLORS.map((color) => (
-          <label key={color} className="flex h-9 items-center gap-2 rounded-md border border-line px-2.5">
+          <label key={color} className="flex h-9 items-center gap-2.5 rounded-lg bg-surface px-3 shadow-xs focus-within:shadow-[0_0_0_1px_var(--accent)]">
             <span className="h-3.5 w-3.5 rounded-full" style={{ backgroundColor: HIGHLIGHT_HEX[color] }} />
             <input
               value={settings.highlightLabels[color] ?? ''}
@@ -237,18 +247,18 @@ function Storage(): ReactNode {
           <button
             type="button"
             onClick={() => update({ storage: { kind: 'local' } })}
-            className={clsx('flex items-start gap-3 rounded-lg border-2 p-3 text-left', drive === null ? 'border-accent bg-accent-soft' : 'border-line')}
+            className={clsx('flex items-start gap-3 rounded-xl p-3.5 text-left transition-shadow', drive === null ? 'bg-accent-soft shadow-[0_0_0_1.5px_var(--accent)]' : 'bg-surface shadow-xs hover:shadow-sm')}
           >
             <HardDrive size={18} className="mt-0.5 text-fg-muted" />
             <span>
               <span className="block text-[13px] font-medium">This computer only</span>
-              <span className="block text-[12px] text-fg-muted">Private. Back up the library folder yourself.</span>
+              <span className="block text-[12px] text-fg-muted">Private. Use a backup file to move or protect it.</span>
             </span>
           </button>
           <button
             type="button"
             onClick={() => openDialog({ kind: 'connectDrive' })}
-            className={clsx('flex items-start gap-3 rounded-lg border-2 p-3 text-left', drive !== null ? 'border-accent bg-accent-soft' : 'border-line')}
+            className={clsx('flex items-start gap-3 rounded-xl p-3.5 text-left transition-shadow', drive !== null ? 'bg-accent-soft shadow-[0_0_0_1.5px_var(--accent)]' : 'bg-surface shadow-xs hover:shadow-sm')}
           >
             <Cloud size={18} className="mt-0.5 text-fg-muted" />
             <span>
@@ -259,6 +269,8 @@ function Storage(): ReactNode {
         </div>
       </Group>
       {drive !== null && <DriveConnected />}
+      <Backup />
+      <LibraryFolder />
       <Group title="Library contents">
         <div className="grid grid-cols-3 gap-3 text-[12px]">
           {[
@@ -266,7 +278,7 @@ function Storage(): ReactNode {
             ['Highlights', library.highlights.length],
             ['Drafts', library.drafts.length]
           ].map(([label, n]) => (
-            <div key={label} className="rounded-lg border border-line px-3 py-2">
+            <div key={label} className="rounded-xl bg-surface px-3.5 py-2.5 shadow-xs">
               <div className="text-[18px] font-semibold tabular-nums">{n}</div>
               <div className="text-fg-muted">{label}</div>
             </div>
@@ -274,9 +286,26 @@ function Storage(): ReactNode {
         </div>
       </Group>
       <p className="flex items-center gap-1.5 pt-4 text-[12px] text-fg-subtle">
-        <Lock size={12} /> Pyra never sends your papers anywhere unless you turn on sync.
+        <Lock size={12} /> Abstract never sends your papers anywhere unless you turn on sync.
       </p>
     </>
+  )
+}
+
+function LibraryFolder(): ReactNode {
+  const [dir, setDir] = useState<string | null>(null)
+  useEffect(() => {
+    void window.abstractApp.dataDir().then(setDir)
+  }, [])
+  return (
+    <Group title="Library folder" hint="Abstract saves here automatically a moment after each change. Reinstalling the app keeps this folder.">
+      <div className="flex items-center gap-3 rounded-xl bg-surface p-3 shadow-xs">
+        <span className="min-w-0 flex-1 font-mono text-[12px] break-all">{dir ?? '…'}</span>
+        <Button size="sm" onClick={() => void window.abstractApp.revealDataDir()}>
+          <FolderOpen size={13} /> {window.abstractApp.platform === 'darwin' ? 'Show in Finder' : 'Open folder'}
+        </Button>
+      </div>
+    </Group>
   )
 }
 
@@ -291,12 +320,12 @@ function DriveConnected(): ReactNode {
   const lastSync = drive.status?.lastSync ?? null
   return (
     <Group title="Google Drive">
-      <div className="flex items-center gap-3 rounded-lg border border-line p-3">
+      <div className="flex items-center gap-3 rounded-xl bg-surface p-3 shadow-xs">
         <Cloud size={18} className="text-accent" />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13px] font-medium">{drive.status?.account ?? 'Checking…'}</div>
           <div className="text-[12px] text-fg-muted">
-            {drive.status?.folder ?? 'My Drive / Pyra'} · {drive.busy === 'syncing' ? 'syncing…' : lastSync === null ? 'not synced yet' : `synced ${timeAgo(lastSync)}`}
+            {drive.status?.folder ?? 'My Drive / Abstract'} · {drive.busy === 'syncing' ? 'syncing…' : lastSync === null ? 'not synced yet' : `synced ${timeAgo(lastSync)}`}
           </div>
         </div>
         <Button size="sm" disabled={drive.busy !== 'idle'} onClick={() => void syncDrive()}>
@@ -346,6 +375,119 @@ function Linking(): ReactNode {
       <Button onClick={() => useStore.getState().closeDialog()}>
         Got it
       </Button>
+    </Group>
+  )
+}
+
+const formatBytes = (n: number): string => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : n < 1024 ** 3 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${(n / 1024 ** 3).toFixed(2)} GB`)
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`
+
+function Backup(): ReactNode {
+  const notify = useStore((s) => s.notify)
+  const flushSave = useStore((s) => s.flushSave)
+  const suspendSaving = useStore((s) => s.suspendSaving)
+  const [busy, setBusy] = useState<'idle' | 'saving' | 'reading' | 'restoring'>('idle')
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState<BackupInfo | null>(null)
+
+  const run = async (kind: 'saving' | 'reading', task: () => Promise<void>): Promise<void> => {
+    setBusy(kind)
+    setError(null)
+    try {
+      await task()
+    } catch (e) {
+      setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+    } finally {
+      setBusy('idle')
+    }
+  }
+
+  const save = (): Promise<void> =>
+    run('saving', async () => {
+      await flushSave()
+      const result = await window.abstractApp.backupExport()
+      if (result !== null) notify(`Backup saved · ${formatBytes(result.bytes)}`)
+    })
+
+  const pick = (): Promise<void> =>
+    run('reading', async () => {
+      setPending(await window.abstractApp.backupPick())
+    })
+
+  const restore = async (info: BackupInfo): Promise<void> => {
+    setBusy('restoring')
+    setError(null)
+    try {
+      await flushSave()
+      suspendSaving()
+      await window.abstractApp.backupRestore(info.path)
+      window.location.reload()
+    } catch (e) {
+      setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+      // Nothing was replaced. Reload so the app keeps saving the library it still has.
+      window.setTimeout(() => window.location.reload(), 2500)
+    }
+  }
+
+  return (
+    <Group title="Backup and moving to a new computer" hint="Save your whole library as one zip file: every paper, highlight, note, project and draft, with images. Restore it on any computer to pick up where you left off.">
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" disabled={busy !== 'idle'} onClick={() => void save()} className="lift flex items-start gap-3 rounded-xl bg-surface p-3.5 text-left shadow-xs disabled:opacity-60">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+            <Download size={16} />
+          </span>
+          <span>
+            <span className="block text-[13px] font-medium">{busy === 'saving' ? 'Saving backup…' : 'Save backup…'}</span>
+            <span className="block text-[12px] text-fg-muted">One zip file you can carry anywhere.</span>
+          </span>
+        </button>
+        <button type="button" disabled={busy !== 'idle'} onClick={() => void pick()} className="lift flex items-start gap-3 rounded-xl bg-surface p-3.5 text-left shadow-xs disabled:opacity-60">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-fg-muted">
+            <ArchiveRestore size={16} />
+          </span>
+          <span>
+            <span className="block text-[13px] font-medium">{busy === 'reading' ? 'Reading backup…' : 'Restore from backup…'}</span>
+            <span className="block text-[12px] text-fg-muted">Choose a backup zip to open here.</span>
+          </span>
+        </button>
+      </div>
+
+      {pending !== null && (
+        <div role="alertdialog" aria-label="Restore backup" className="pop-in mt-3 rounded-xl bg-surface p-4 shadow-sm">
+          <div className="flex items-start gap-3">
+            <ArchiveRestore size={18} className="mt-0.5 shrink-0 text-accent" />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-medium">{pending.name}</div>
+              <div className="mt-0.5 text-[12px] text-fg-muted">
+                Saved {new Date(pending.createdAt).toLocaleString()} · {formatBytes(pending.bytes)}
+              </div>
+              <div className="mt-2 text-[12px] text-fg-muted">
+                {plural(pending.counts.papers, 'paper')} · {plural(pending.counts.highlights, 'highlight')} · {plural(pending.counts.projects, 'project')} · {plural(pending.counts.drafts, 'draft')}
+              </div>
+              <p className="mt-3 text-[12px] text-fg-muted">This replaces the library on this computer. Your current library is not deleted: it moves to a folder named “Abstract (before restore …)” next to it.</p>
+            </div>
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button size="sm" variant="ghost" disabled={busy === 'restoring'} onClick={() => setPending(null)}>
+              Cancel
+            </Button>
+            <Button size="sm" variant="primary" disabled={busy === 'restoring'} onClick={() => void restore(pending)}>
+              {busy === 'restoring' ? 'Restoring…' : 'Replace my library'}
+            </Button>
+          </div>
+        </div>
+      )}
+      {error !== null && (
+        <p className="mt-2 text-[12px] text-red-600" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="mt-3 flex items-start gap-2.5 rounded-xl bg-muted px-3.5 py-3 text-[12px] text-fg-muted shadow-[inset_0_0_0_1px_var(--ring)]">
+        <Laptop size={14} className="mt-px shrink-0" />
+        <span>
+          On a new computer you can also skip this screen: install Abstract, put the backup zip in <span className="font-mono text-[11px] text-fg">Documents/Abstract</span>, and open the app. It restores the backup on first start.
+        </span>
+      </div>
     </Group>
   )
 }

@@ -50,10 +50,10 @@ const preview = (): ReturnType<Page['getByTestId']> => page.getByTestId('latex-p
 const editorText = (): Promise<string> => page.locator('.cm-content').innerText()
 
 test.beforeAll(async () => {
-  dataDir = await mkdtemp(join(tmpdir(), 'pyra-write-'))
+  dataDir = await mkdtemp(join(tmpdir(), 'abstract-write-'))
   imagePath = join(dataDir, 'Loss Curve.png')
   await writeFile(imagePath, png(320, 180))
-  app = await electron.launch({ args: ['out/main/index.js'], env: { ...process.env, PYRA_DATA_DIR: dataDir } })
+  app = await electron.launch({ args: ['out/main/index.js'], env: { ...process.env, ABSTRACT_DATA_DIR: dataDir, ABSTRACT_SEED: 'demo' } })
   page = await app.firstWindow()
   await page.setViewportSize({ width: 1440, height: 900 })
   await app.evaluate(({ dialog }, path) => {
@@ -171,7 +171,7 @@ test('a TeX error becomes a plain-English problem that jumps to the line', async
   await page.getByTestId('compile-button').click()
   const problems = page.getByTestId('problems')
   await expect(problems).toContainText('Undefined control sequence', { timeout: 200_000 })
-  await expect(problems).toContainText('Pyra does not know this command')
+  await expect(problems).toContainText('Abstract does not know this command')
   await problems.getByRole('button', { name: /Undefined control sequence/ }).click()
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() ?? '')).toContain('\\definitelynotacommand')
   await page.waitForTimeout(250)

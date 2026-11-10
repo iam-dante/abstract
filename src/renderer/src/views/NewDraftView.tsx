@@ -12,7 +12,7 @@ function TemplatePreview({ id }: { id: TemplateId }): ReactNode {
   const twoColumn = id === 'ieee' || id === 'acl'
   const slides = id === 'slides'
   return (
-    <div className="flex h-[110px] items-end justify-center overflow-hidden rounded-t-lg bg-muted px-6 pt-4">
+    <div className="flex h-[110px] items-end justify-center overflow-hidden bg-muted px-6 pt-4">
       <div className={clsx('flex h-full flex-col gap-1 rounded-t-sm bg-white p-2.5 shadow-[0_0_0_1px_rgb(0_0_0/0.06)] dark:bg-[#ddd]', slides ? 'w-[150px]' : 'w-[100px]')}>
         <div className="mx-auto h-1.5 w-2/3 rounded bg-neutral-400" />
         {id !== 'blank' && <div className="mx-auto mb-1 h-1 w-1/3 rounded bg-neutral-300" />}
@@ -52,19 +52,19 @@ export function NewDraftView(): ReactNode {
     <div className="flex h-full min-w-0 flex-1 flex-col">
       <TopBar />
       <div className="scroll-thin flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1080px] px-12 pt-6 pb-10">
-          <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-accent-soft text-accent">
+        <div className="mx-auto max-w-[1080px] px-12 pt-10 pb-12">
+          <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft text-accent shadow-[inset_0_0_0_1px_var(--ring)]">
             <PenLine size={22} />
           </div>
-          <h1 className="text-[30px] font-bold tracking-[-0.01em]">Drafts</h1>
+          <h1 className="page-title">Drafts</h1>
           <p className="mt-2 text-[14px] text-fg-muted">Write a paper, thesis chapter or slides in LaTeX. Cite anything in your library as you go.</p>
 
           {library.drafts.length > 0 && (
             <>
-              <h2 className="mt-8 mb-3 text-[13px] font-semibold">Your drafts</h2>
+              <h2 className="eyebrow mt-10 mb-3">Your drafts</h2>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
                 {library.drafts.map((d) => (
-                  <button key={d.id} type="button" onClick={() => navigate({ kind: 'draft', draftId: d.id })} className="flex items-center gap-3 rounded-lg border border-line bg-surface p-3 text-left hover:border-accent">
+                  <button key={d.id} type="button" onClick={() => navigate({ kind: 'draft', draftId: d.id })} className="lift flex items-center gap-3 rounded-xl bg-surface p-3.5 text-left shadow-xs">
                     <FileText size={18} className="shrink-0 text-accent" />
                     <span className="min-w-0">
                       <span className="block truncate text-[13px] font-medium">{d.title}</span>
@@ -78,7 +78,7 @@ export function NewDraftView(): ReactNode {
             </>
           )}
 
-          <h2 className="mt-8 mb-3 text-[13px] font-semibold">Start from a template</h2>
+          <h2 className="eyebrow mt-10 mb-3">Start from a template</h2>
           <div className="grid grid-cols-4 gap-3">
             {TEMPLATE_IDS.map((id) => (
               <button
@@ -86,7 +86,7 @@ export function NewDraftView(): ReactNode {
                 type="button"
                 onClick={() => setTemplate(id)}
                 aria-pressed={template === id}
-                className={clsx('relative overflow-hidden rounded-lg border text-left', template === id ? 'border-accent ring-2 ring-accent/25' : 'border-line hover:border-fg-subtle')}
+                className={clsx('lift relative overflow-hidden rounded-xl bg-surface text-left', template === id ? 'shadow-[0_0_0_2px_var(--accent),0_0_0_6px_color-mix(in_srgb,var(--accent)_16%,transparent)]' : 'shadow-xs')}
               >
                 <TemplatePreview id={id} />
                 <div className="border-t border-line bg-surface px-3 py-2.5">
@@ -102,7 +102,7 @@ export function NewDraftView(): ReactNode {
           </div>
         </div>
       </div>
-      <footer className="flex shrink-0 items-end gap-3 border-t border-line bg-sidebar/60 px-12 py-3">
+      <footer className="frosted flex shrink-0 items-end gap-3 border-t border-line px-12 py-3">
         <label className="flex w-72 flex-col gap-1">
           <span className="text-[11px] font-medium text-fg-muted">Title</span>
           <input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && create()} className={inputClass} aria-label="Draft title" />

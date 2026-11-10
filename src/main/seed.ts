@@ -14,9 +14,9 @@ import { renderSamplePdf, type SamplePaper } from './samplePdf'
 const ATTENTION: SamplePaper = {
   title: 'Attention Is All You Need',
   authors: ['Ashish Vaswani', 'Noam Shazeer', 'Niki Parmar', 'Jakob Uszkoreit', 'Llion Jones', 'Aidan N. Gomez', 'Lukasz Kaiser', 'Illia Polosukhin'],
-  venue: 'NeurIPS 2017 - sample excerpt written for the Pyra demo',
+  venue: 'NeurIPS 2017 - sample excerpt written for the Abstract demo',
   abstract:
-    'This is a short demo document that paraphrases the core ideas of the Transformer so that Pyra has something to open on first launch. It is not the original paper. Import the real PDF from arXiv to read the authoritative text. The Transformer replaces recurrence with attention, which lets every position in a sequence look at every other position in a single step.',
+    'This is a short demo document that paraphrases the core ideas of the Transformer so that Abstract has something to open on first launch. It is not the original paper. Import the real PDF from arXiv to read the authoritative text. The Transformer replaces recurrence with attention, which lets every position in a sequence look at every other position in a single step.',
   sections: [
     {
       heading: '3.2 Attention',
@@ -54,9 +54,9 @@ const ATTENTION: SamplePaper = {
 const LONGFORMER: SamplePaper = {
   title: 'Longformer: The Long-Document Transformer',
   authors: ['Iz Beltagy', 'Matthew E. Peters', 'Arman Cohan'],
-  venue: 'arXiv 2020 - sample excerpt written for the Pyra demo',
+  venue: 'arXiv 2020 - sample excerpt written for the Abstract demo',
   abstract:
-    'This demo document paraphrases the main idea of Longformer for the Pyra sample library. It is not the original paper. Standard self-attention scales quadratically with sequence length, which makes long documents expensive. Longformer combines a local sliding-window attention with a small amount of task-motivated global attention so that cost grows linearly.',
+    'This demo document paraphrases the main idea of Longformer for the Abstract sample library. It is not the original paper. Standard self-attention scales quadratically with sequence length, which makes long documents expensive. Longformer combines a local sliding-window attention with a small amount of task-motivated global attention so that cost grows linearly.',
   sections: [
     {
       heading: '3 Longformer',
@@ -157,7 +157,116 @@ of size $w$, so the cost becomes $\mathcal{O}(n \cdot w)$. FlashAttention
 \cite{dao2022flashattention} instead keeps attention exact and reduces memory traffic.
 `
 
-export async function createSeedLibrary(papersDir: string): Promise<Library> {
+export type SeedKind = 'demo' | 'starter'
+
+const SETTINGS: Library['settings'] = {
+  theme: 'light',
+  accent: 'blue',
+  readingFont: 'serif',
+  pageTint: 'white',
+  paperTheme: 'light',
+  readerPanelWidth: 440,
+  onboarded: false,
+  highlightLabels: { yellow: 'Key claim', green: 'Evidence', blue: 'Method', pink: 'Question', purple: 'To cite' },
+  storage: { kind: 'local' }
+}
+
+const STARTER_DRAFT = String.raw`\documentclass[11pt]{article}
+\usepackage{amsmath, amssymb}
+\title{My first draft}
+\author{Your Name}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+This is an example draft. Type here and the live preview on the right updates as you go.
+
+To cite a paper from your library, type @ followed by part of an author or title,
+for example @vaswani, then press Enter. It becomes a citation like this one
+\cite{vaswani2017attention}.
+
+\section{An equation}
+\begin{equation}
+  \mathrm{Attention}(Q, K, V) = \mathrm{softmax}\left(\frac{QK^\top}{\sqrt{d_k}}\right) V
+\end{equation}
+
+\bibliographystyle{plain}
+\bibliography{references}
+\end{document}
+`
+
+/**
+ * The library a new user starts with: one example project holding one sample paper,
+ * two highlights and one short draft, so every part of the app has something to show.
+ */
+async function createStarterLibrary(papersDir: string): Promise<Library> {
+  await mkdir(papersDir, { recursive: true })
+  const now = Date.now()
+  const projectId = newProjectId()
+  const paperId = newPaperId()
+  const rendered = await renderSamplePdf(ATTENTION)
+  const pdfFile = 'vaswani2017attention.pdf'
+  await writeFile(join(papersDir, pdfFile), rendered.bytes)
+
+  const starterHighlights: Array<{ box: string; color: HighlightColor; comment: string }> = [
+    { box: '0.0', color: 'yellow', comment: 'Example highlight. Click any highlight to add a comment like this one.' },
+    { box: '1.2', color: 'blue', comment: '' }
+  ]
+  const highlights: Highlight[] = []
+  for (const [index, h] of starterHighlights.entries()) {
+    const box = rendered.boxes.find((b) => b.key === h.box)
+    if (box === undefined) continue
+    highlights.push({ id: newHighlightId(), paperId, page: box.page, rects: box.rects, text: box.text, color: h.color, comment: h.comment, links: [], createdAt: now - index * 1000 })
+  }
+
+  return {
+    version: 1,
+    projects: [
+      { id: projectId, name: 'Example project', description: 'A sample to show how Abstract works. Move it to the trash when you are ready.', color: 'gray', icon: 'book', trashedAt: null }
+    ],
+    tags: [],
+    papers: [
+      {
+        id: paperId,
+        title: ATTENTION.title,
+        authors: ATTENTION.authors,
+        venue: 'Sample excerpt',
+        year: 2017,
+        citeKey: 'vaswani2017attention',
+        abstract: ATTENTION.abstract,
+        projectIds: [projectId],
+        tagIds: [],
+        status: 'unread',
+        progress: 0,
+        starred: false,
+        pdfFile,
+        pageCount: rendered.pageCount,
+        notes: '## Notes\nThese are reading notes for this paper. Use headings and lists to organise them.\n\n- Each paper has its own notes.\n- Notes save automatically.',
+        addedAt: now,
+        lastOpenedAt: null,
+        trashedAt: null
+      }
+    ],
+    highlights,
+    drafts: [
+      {
+        id: newDraftId(),
+        title: 'Example draft',
+        template: 'blank',
+        projectId,
+        files: [{ id: newDraftFileId(), path: 'main.tex', content: STARTER_DRAFT }],
+        assets: [],
+        updatedAt: now
+      }
+    ],
+    settings: SETTINGS
+  }
+}
+
+export async function createSeedLibrary(papersDir: string, kind: SeedKind = 'starter'): Promise<Library> {
+  if (kind === 'starter') return createStarterLibrary(papersDir)
+
   await mkdir(papersDir, { recursive: true })
   const now = Date.now()
   const projectIds = new Map(PROJECTS.map((p) => [p.key, newProjectId()]))
@@ -241,15 +350,6 @@ export async function createSeedLibrary(papersDir: string): Promise<Library> {
     papers,
     highlights,
     drafts: [draft],
-    settings: {
-      theme: 'light',
-      accent: 'blue',
-      readingFont: 'serif',
-      pageTint: 'white',
-      paperTheme: 'light',
-      readerPanelWidth: 440,
-      highlightLabels: { yellow: 'Key claim', green: 'Evidence', blue: 'Method', pink: 'Question', purple: 'To cite' },
-      storage: { kind: 'local' }
-    }
+    settings: { ...SETTINGS, onboarded: true }
   }
 }
