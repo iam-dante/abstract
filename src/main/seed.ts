@@ -10,6 +10,7 @@ import {
 } from '@shared/library'
 import type { Draft, Highlight, HighlightColor, Library, Paper, Project, Tag } from '@shared/schema'
 import { renderSamplePdf, type SamplePaper } from './samplePdf'
+import { ATTENTION_ARXIV_URL, downloadPdf, findPassages } from './realPaper'
 
 const ATTENTION: SamplePaper = {
   title: 'Attention Is All You Need',
@@ -111,12 +112,94 @@ const TAGS: Array<{ key: string } & Omit<Tag, 'id'>> = [
   { key: 'methods', name: 'Methods', color: 'green' }
 ]
 
-const SEED_HIGHLIGHTS: Array<{ paper: string; box: string; color: HighlightColor; comment: string; link?: string }> = [
-  { paper: 'vaswani2017attention', box: '0.0', color: 'yellow', comment: 'Cleanest framing I have found: attention is a soft dictionary lookup. Use this definition in the Chapter 2 intro.' },
-  { paper: 'vaswani2017attention', box: '1.1', color: 'green', comment: 'The speed argument is what FlashAttention later takes to its extreme.', link: 'dao2022flashattention' },
-  { paper: 'vaswani2017attention', box: '1.2', color: 'blue', comment: 'Scaling keeps the softmax out of its saturated region.', link: 'beltagy2020longformer' },
-  { paper: 'vaswani2017attention', box: '3.1', color: 'pink', comment: 'Quadratic cost: the motivating problem for the whole thesis.' }
+/**
+ * Highlights on "Attention Is All You Need". `quote` is the exact passage in the real arXiv
+ * paper. `sampleBox` is the matching paragraph in the offline paraphrase, used when the real
+ * paper could not be downloaded.
+ */
+export const ATTENTION_PASSAGES: Array<{ key: string; quote: string; sampleBox?: string; color: HighlightColor; comment: string; link?: string; starter?: boolean }> = [
+  {
+    key: 'claim',
+    quote: 'We propose a new simple network architecture, the Transformer, based solely on attention mechanisms, dispensing with recurrence and convolutions entirely.',
+    color: 'purple',
+    comment: 'The whole paper in one sentence. Cite this when the Transformer first appears in Chapter 2.',
+    starter: true
+  },
+  {
+    key: 'definition',
+    quote: 'An attention function can be described as mapping a query and a set of key-value pairs to an output, where the query, keys, values, and output are all vectors.',
+    sampleBox: '0.0',
+    color: 'yellow',
+    comment: 'Cleanest framing I have found: attention is a soft dictionary lookup. Use this definition in the Chapter 2 intro.',
+    starter: true
+  },
+  {
+    key: 'speed',
+    quote: 'dot-product attention is much faster and more space-efficient in practice, since it can be implemented using highly optimized matrix multiplication code.',
+    sampleBox: '1.1',
+    color: 'green',
+    comment: 'The speed argument is what FlashAttention later takes to its extreme.',
+    link: 'dao2022flashattention'
+  },
+  {
+    key: 'scaling',
+    quote: 'the dot products grow large in magnitude, pushing the softmax function into regions where it has extremely small gradients',
+    sampleBox: '1.2',
+    color: 'blue',
+    comment: 'Scaling by 1/√dk keeps the softmax out of its saturated region.',
+    link: 'beltagy2020longformer'
+  },
+  {
+    key: 'heads',
+    quote: 'Multi-head attention allows the model to jointly attend to information from different representation subspaces at different positions.',
+    sampleBox: '2.1',
+    color: 'blue',
+    comment: ''
+  },
+  {
+    key: 'paths',
+    quote: 'a self-attention layer connects all positions with a constant number of sequentially executed operations, whereas a recurrent layer requires O(n) sequential operations.',
+    sampleBox: '3.1',
+    color: 'pink',
+    comment: 'Constant path length, but every layer pays a quadratic cost in sequence length. That trade-off is the motivating problem for the whole thesis.'
+  }
 ]
+
+type SeededPdf = { bytes: Uint8Array; pageCount: number; real: boolean; boxes: Map<string, { page: number; rects: Highlight['rects']; text: string }> }
+
+/**
+ * The Attention paper for the sample library: the real PDF from arXiv when it can be downloaded,
+ * otherwise the offline paraphrase. Set ABSTRACT_SEED_PDF=sample to always use the paraphrase
+ * (the end-to-end tests do this so they run offline and see the same text every time).
+ */
+async function attentionPdf(): Promise<SeededPdf> {
+  if (process.env.ABSTRACT_SEED_PDF !== 'sample') {
+    const bytes = await downloadPdf(ATTENTION_ARXIV_URL)
+    if (bytes !== null) {
+      try {
+        const { pageCount, found } = await findPassages(bytes, ATTENTION_PASSAGES.map((p) => p.quote))
+        const boxes = new Map<string, { page: number; rects: Highlight['rects']; text: string }>()
+        found.forEach((hit, i) => {
+          const passage = ATTENTION_PASSAGES[i]
+          if (hit !== null && passage !== undefined) boxes.set(passage.key, hit)
+        })
+        return { bytes, pageCount, real: true, boxes }
+      } catch (error) {
+        console.error('could not read the downloaded paper; using the offline sample', error)
+      }
+    }
+  }
+  const rendered = await renderSamplePdf(ATTENTION)
+  const boxes = new Map<string, { page: number; rects: Highlight['rects']; text: string }>()
+  for (const passage of ATTENTION_PASSAGES) {
+    const box = rendered.boxes.find((b) => b.key === passage.sampleBox)
+    if (box !== undefined) boxes.set(passage.key, box)
+  }
+  return { bytes: rendered.bytes, pageCount: rendered.pageCount, real: false, boxes }
+}
+
+const ATTENTION_SUMMARY =
+  'Introduces the Transformer, a sequence model built only from attention. It drops recurrence and convolution, trains much faster, and set new state-of-the-art results on English-German and English-French translation.'
 
 const DRAFT_MAIN = String.raw`\documentclass[11pt]{report}
 \usepackage{amsmath, amssymb}
@@ -205,19 +288,16 @@ async function createStarterLibrary(papersDir: string): Promise<Library> {
   const now = Date.now()
   const projectId = newProjectId()
   const paperId = newPaperId()
-  const rendered = await renderSamplePdf(ATTENTION)
+  const source = await attentionPdf()
   const pdfFile = 'vaswani2017attention.pdf'
-  await writeFile(join(papersDir, pdfFile), rendered.bytes)
+  await writeFile(join(papersDir, pdfFile), source.bytes)
 
-  const starterHighlights: Array<{ box: string; color: HighlightColor; comment: string }> = [
-    { box: '0.0', color: 'yellow', comment: 'Example highlight. Click any highlight to add a comment like this one.' },
-    { box: '1.2', color: 'blue', comment: '' }
-  ]
   const highlights: Highlight[] = []
-  for (const [index, h] of starterHighlights.entries()) {
-    const box = rendered.boxes.find((b) => b.key === h.box)
+  for (const [index, passage] of ATTENTION_PASSAGES.filter((p) => p.starter === true).entries()) {
+    const box = source.boxes.get(passage.key)
     if (box === undefined) continue
-    highlights.push({ id: newHighlightId(), paperId, page: box.page, rects: box.rects, text: box.text, color: h.color, comment: h.comment, links: [], createdAt: now - index * 1000 })
+    const comment = index === 0 ? 'Example highlight. Click any highlight to add a comment like this one.' : ''
+    highlights.push({ id: newHighlightId(), paperId, page: box.page, rects: box.rects, text: box.text, color: passage.color, comment, links: [], createdAt: now - index * 1000 })
   }
 
   return {
@@ -231,17 +311,17 @@ async function createStarterLibrary(papersDir: string): Promise<Library> {
         id: paperId,
         title: ATTENTION.title,
         authors: ATTENTION.authors,
-        venue: 'Sample excerpt',
+        venue: source.real ? 'NeurIPS 2017' : 'Sample excerpt',
         year: 2017,
         citeKey: 'vaswani2017attention',
-        abstract: ATTENTION.abstract,
+        abstract: source.real ? ATTENTION_SUMMARY : ATTENTION.abstract,
         projectIds: [projectId],
         tagIds: [],
         status: 'unread',
         progress: 0,
         starred: false,
         pdfFile,
-        pageCount: rendered.pageCount,
+        pageCount: source.pageCount,
         notes: '## Notes\nThese are reading notes for this paper. Use headings and lists to organise them.\n\n- Each paper has its own notes.\n- Notes save automatically.',
         addedAt: now,
         lastOpenedAt: null,
@@ -285,14 +365,14 @@ export async function createSeedLibrary(papersDir: string, kind: SeedKind = 'sta
     let pdfFile: string | null = null
     let pageCount = 0
     let abstract = ''
-    if (seed.sample !== undefined) {
-      const rendered = await renderSamplePdf(seed.sample)
+    if (seed.key === 'vaswani2017attention') {
+      const source = await attentionPdf()
       pdfFile = `${seed.key}.pdf`
-      pageCount = rendered.pageCount
-      abstract = seed.sample.abstract
-      await writeFile(join(papersDir, pdfFile), rendered.bytes)
-      for (const h of SEED_HIGHLIGHTS.filter((s) => s.paper === seed.key)) {
-        const box = rendered.boxes.find((b) => b.key === h.box)
+      pageCount = source.pageCount
+      abstract = source.real ? ATTENTION_SUMMARY : ATTENTION.abstract
+      await writeFile(join(papersDir, pdfFile), source.bytes)
+      for (const [order, passage] of ATTENTION_PASSAGES.entries()) {
+        const box = source.boxes.get(passage.key)
         if (box === undefined) continue
         highlights.push({
           id: newHighlightId(),
@@ -300,12 +380,18 @@ export async function createSeedLibrary(papersDir: string, kind: SeedKind = 'sta
           page: box.page,
           rects: box.rects,
           text: box.text,
-          color: h.color,
-          comment: h.comment,
-          links: h.link === undefined ? [] : [lookup(paperIds, h.link)],
-          createdAt: now - index * 1000
+          color: passage.color,
+          comment: passage.comment,
+          links: passage.link === undefined ? [] : [lookup(paperIds, passage.link)],
+          createdAt: now - order * 1000
         })
       }
+    } else if (seed.sample !== undefined) {
+      const rendered = await renderSamplePdf(seed.sample)
+      pdfFile = `${seed.key}.pdf`
+      pageCount = rendered.pageCount
+      abstract = seed.sample.abstract
+      await writeFile(join(papersDir, pdfFile), rendered.bytes)
     }
     papers.push({
       id,

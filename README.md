@@ -62,7 +62,13 @@ You need Node.js 20.19 or later, or 22.12 or later. The project was built with N
    npm run dev
    ```
 
-The first launch creates a small starter library: one demo paper with a few highlights and an example draft. To try the app with sample data (ten papers, two demo PDFs, four highlights and one thesis draft), start it with `ABSTRACT_SEED=demo`. The demo PDFs are short paraphrases written for this app. They are not the original papers.
+The first launch creates a small starter library: the real **Attention Is All You Need** paper (downloaded from [arXiv 1706.03762](https://arxiv.org/abs/1706.03762)) with two highlights, and an example draft. To try the app with more sample data (ten papers, six highlights on real passages, links between papers and one thesis draft), start it with `ABSTRACT_SEED=demo`:
+
+```bash
+ABSTRACT_SEED=demo ABSTRACT_DATA_DIR=/tmp/abstract-demo npm run dev
+```
+
+The paper is downloaded once, when the library is first created, exactly as if you had imported it yourself. It is not bundled with the app or stored in this repository. Without an internet connection, Abstract uses a short paraphrase of the paper instead, generated on your computer. Set `ABSTRACT_SEED_PDF=sample` to always use the paraphrase. The end-to-end tests do this so they run offline. Longformer in the demo library is always a paraphrase.
 
 If Electron reports a missing binary, run `node -e "require('electron')"` once. Electron 45 downloads its binary on first use.
 
@@ -74,9 +80,9 @@ If Electron reports a missing binary, run `node -e "require('electron')"` once. 
 | `npm run build` | Builds main, preload and renderer into `out/`. |
 | `npm start` | Runs the built app from `out/`. |
 | `npm run typecheck` | Type-checks the Node side and the browser side separately. |
-| `npm test` | Runs the Vitest unit tests (86 tests). |
+| `npm test` | Runs the Vitest unit tests (88 tests). |
 | `npm run test:e2e` | Builds the app and drives it with Playwright (32 tests). The writing tests compile real PDFs, so they need Tectonic. |
-| `npm run screens` | Builds the app and retakes the screenshots in `docs/screens/`. |
+| `npm run screens` | Builds the app and retakes the screenshots in `docs/screens/` using the demo library and the real Attention paper. Needs the internet. |
 | `npm run package` | Builds an unpacked app in `dist/` with electron-builder. |
 | `npm run dist` | Builds installers (DMG on macOS, NSIS on Windows, AppImage on Linux). |
 

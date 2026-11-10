@@ -48,14 +48,11 @@ test('library', async () => {
 test('reader', async () => {
   await page.getByRole('button', { name: /Attention Is All You Need/ }).first().click()
   await expect(page.locator('[data-page="1"] .textLayer span').first()).toBeVisible({ timeout: 15_000 })
-  await shot('02-reader')
-  await page.getByTestId('notes-panel').getByRole('button', { name: 'Add tag' }).click()
-  await page.getByTestId('tag-picker').getByLabel('Tag name').fill('me')
-  await shot('06-tags')
-  await page.keyboard.press('Escape')
-  const span = page.locator('[data-page="1"] .textLayer span', { hasText: 'Transformer' }).first()
+  // With the real paper this is a line of the abstract; with the offline sample, the title.
+  const bleu = page.locator('[data-page="1"] .textLayer span', { hasText: '28.4 BLEU' })
+  const span = (await bleu.count()) > 0 ? bleu.first() : page.locator('[data-page="1"] .textLayer span', { hasText: 'Transformer' }).first()
   const box = await span.boundingBox()
-  if (box === null) throw new Error('expected a "Transformer" span on page 1')
+  if (box === null) throw new Error('expected a line to select on page 1')
   await page.mouse.move(box.x + 1, box.y + box.height / 2)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width - 1, box.y + box.height / 2, { steps: 5 })
@@ -63,6 +60,18 @@ test('reader', async () => {
   await expect(page.getByTestId('selection-toolbar')).toBeVisible()
   await shot('03-selection')
   await page.keyboard.press('Escape')
+  await page.mouse.click(box.x - 40, box.y - 120)
+
+  await page.getByTestId('notes-panel').getByRole('button', { name: 'Add tag' }).click()
+  await page.getByTestId('tag-picker').getByLabel('Tag name').fill('me')
+  await shot('06-tags')
+  await page.keyboard.press('Escape')
+
+  // The hero shot: jump to the page with Figure 2, the attention equation and two highlights.
+  await page.getByTestId('notes-panel').getByRole('button', { name: /much faster and more/ }).first().click()
+  await page.waitForTimeout(900)
+  await page.keyboard.press('Escape')
+  await shot('02-reader')
 
   await page.getByTestId('notes-panel').getByRole('button', { name: 'Link', exact: true }).first().click()
   await expect(page.getByRole('dialog')).toContainText('LINK SELECTION')
@@ -119,6 +128,8 @@ test('dark', async () => {
   await shot('14-dark-library')
   await page.getByRole('button', { name: /Attention Is All You Need/ }).first().click()
   await expect(page.locator('[data-page="1"] .textLayer span').first()).toBeVisible({ timeout: 15_000 })
+  await page.getByRole('button', { name: 'Dark paper' }).click()
   await shot('20-dark-reader')
+  await page.getByRole('button', { name: 'Light paper' }).click()
   await setTheme('light')
 })
