@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { clsx } from 'clsx'
-import { CheckCircle2, FileText, PenLine, Plus } from 'lucide-react'
-import type { ProjectId } from '@shared/schema'
+import { CheckCircle2, FileText, MoreHorizontal, PenLine, Plus, Trash2 } from 'lucide-react'
+import { liveDrafts } from '@shared/library'
+import type { Draft, ProjectId } from '@shared/schema'
+import { ContextMenu, type MenuAnchor } from '@/components/Menu'
 import { TEMPLATES, TEMPLATE_IDS, type TemplateId } from '@/lib/templates'
 import { timeAgo } from '@/lib/time'
 import { useLibrary, useStore } from '@/state/store'
@@ -39,8 +41,9 @@ export function NewDraftView(): ReactNode {
   const library = useLibrary()
   const navigate = useStore((s) => s.navigate)
   const createDraft = useStore((s) => s.createDraft)
-  const [template, setTemplate] = useState<TemplateId>(library.drafts.length === 0 ? 'tutorial' : 'blank')
-  const [title, setTitle] = useState(library.drafts.length === 0 ? 'My first paper' : 'Untitled draft')
+  const drafts = liveDrafts(library)
+  const [template, setTemplate] = useState<TemplateId>(drafts.length === 0 ? 'tutorial' : 'blank')
+  const [title, setTitle] = useState(drafts.length === 0 ? 'My first paper' : 'Untitled draft')
   const [projectId, setProjectId] = useState<ProjectId | null>(library.projects[0]?.id ?? null)
 
   const create = (): void => {
@@ -59,20 +62,12 @@ export function NewDraftView(): ReactNode {
           <h1 className="page-title">Drafts</h1>
           <p className="mt-2 text-[14px] text-fg-muted">Write a paper, thesis chapter or slides in LaTeX. Cite anything in your library as you go.</p>
 
-          {library.drafts.length > 0 && (
+          {drafts.length > 0 && (
             <>
               <h2 className="eyebrow mt-10 mb-3">Your drafts</h2>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-3">
-                {library.drafts.map((d) => (
-                  <button key={d.id} type="button" onClick={() => navigate({ kind: 'draft', draftId: d.id })} className="lift flex items-center gap-3 rounded-xl bg-surface p-3.5 text-left shadow-xs">
-                    <FileText size={18} className="shrink-0 text-accent" />
-                    <span className="min-w-0">
-                      <span className="block truncate text-[13px] font-medium">{d.title}</span>
-                      <span className="block text-[11px] text-fg-subtle">
-                        {d.files.length} files · edited {timeAgo(d.updatedAt)}
-                      </span>
-                    </span>
-                  </button>
+                {drafts.map((d) => (
+                  <DraftCard key={d.id} draft={d} />
                 ))}
               </div>
             </>
@@ -123,6 +118,60 @@ export function NewDraftView(): ReactNode {
           <Plus size={14} /> Create draft
         </Button>
       </footer>
+    </div>
+  )
+}
+
+function DraftCard({ draft }: { draft: Draft }): ReactNode {
+  const navigate = useStore((s) => s.navigate)
+  const trashDraft = useStore((s) => s.trashDraft)
+  const notify = useStore((s) => s.notify)
+  const [menu, setMenu] = useState<MenuAnchor | null>(null)
+  const open = (): void => navigate({ kind: 'draft', draftId: draft.id })
+  const trash = (): void => {
+    trashDraft(draft.id)
+    notify(`Moved “${draft.title}” to trash`)
+  }
+  return (
+    <div
+      className="group relative"
+      data-testid="draft-card"
+      onContextMenu={(e) => {
+        e.preventDefault()
+        setMenu({ x: e.clientX, y: e.clientY })
+      }}
+    >
+      <button type="button" onClick={open} className="lift flex w-full items-center gap-3 rounded-xl bg-surface p-3.5 pr-10 text-left shadow-xs">
+        <FileText size={18} className="shrink-0 text-accent" />
+        <span className="min-w-0">
+          <span className="block truncate text-[13px] font-medium">{draft.title}</span>
+          <span className="block text-[11px] text-fg-subtle">
+            {draft.files.length} files · edited {timeAgo(draft.updatedAt)}
+          </span>
+        </span>
+      </button>
+      <button
+        type="button"
+        aria-label={`Options for ${draft.title}`}
+        onClick={(e) => {
+          const box = e.currentTarget.getBoundingClientRect()
+          setMenu({ x: box.left, y: box.bottom + 4 })
+        }}
+        className="absolute top-1/2 right-2.5 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-fg-muted opacity-0 transition-opacity group-hover:opacity-100 hover:bg-hover hover:text-fg focus-visible:opacity-100"
+      >
+        <MoreHorizontal size={14} />
+      </button>
+      {menu !== null && (
+        <ContextMenu
+          anchor={menu}
+          onClose={() => setMenu(null)}
+          items={[
+            { kind: 'item', label: 'Open', icon: <FileText size={13} />, onSelect: open },
+            { kind: 'separator' },
+            { kind: 'item', label: 'Move to trash', icon: <Trash2 size={13} />, danger: true, onSelect: trash }
+          ]}
+        />
+      )}
     </div>
   )
 }

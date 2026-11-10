@@ -93,7 +93,9 @@ export const Draft = z.object({
   projectId: ProjectId.nullable(),
   files: z.array(DraftFile).min(1),
   assets: z.array(DraftAsset).default([]),
-  updatedAt: z.number()
+  updatedAt: z.number(),
+  /** When the draft was moved to the trash, or null. Older libraries load as null. */
+  trashedAt: z.number().nullable().default(null)
 })
 export type Draft = z.infer<typeof Draft>
 

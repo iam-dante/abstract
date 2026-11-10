@@ -55,7 +55,7 @@ async function listFiles(root: string, dir: string): Promise<string[]> {
 const countsOf = (library: Library): Manifest['counts'] => ({
   papers: library.papers.filter((p) => p.trashedAt === null).length,
   highlights: library.highlights.length,
-  drafts: library.drafts.length,
+  drafts: library.drafts.filter((d) => d.trashedAt === null).length,
   projects: library.projects.filter((p) => p.trashedAt === null).length
 })
 

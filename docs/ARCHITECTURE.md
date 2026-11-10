@@ -64,7 +64,7 @@ Some decisions in this shape:
 - **Highlights store geometry as page fractions.** Each rect is `{ x, y, w, h }` from 0 to 1, relative to the page. A highlight stays aligned at any zoom level and on any screen density.
 - **Links live on highlights.** A link records which passage connects to which paper. Backlinks are derived with `backlinksTo` and are not stored, so they cannot drift.
 - **Storage is a discriminated union.** Drive-only fields exist only when `kind` is `'drive'`.
-- **Trash is a timestamp.** Papers and projects carry `trashedAt`. Queries skip trashed records, and the Trash view lists them. **Delete forever** removes the record and its PDF file.
+- **Trash is a timestamp.** Papers, projects and drafts carry `trashedAt`. Queries skip trashed records (`livePapers`, `liveProjects`, `liveDrafts`), and the Trash view lists them. **Delete forever** removes the record and its files: a paper's PDF, or a draft's `drafts/<id>/` folder and `builds/<id>/` compile cache (through the `drafts:deleteFiles` channel).
 - **Tags are matched by name.** `addTag` in the renderer store returns the existing tag when the name matches in any case, so tagging from the reader never creates duplicates.
 - **New fields have defaults.** `icon`, `trashedAt`, `paperTheme` and `readerPanelWidth` use Zod defaults, so libraries saved by older versions still load.
 

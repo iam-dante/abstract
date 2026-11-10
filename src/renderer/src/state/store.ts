@@ -99,7 +99,11 @@ type Actions = {
   addDraftAssets: (draftId: DraftId, assets: DraftAsset[]) => void
   removeDraftAsset: (draftId: DraftId, path: string) => void
   renameDraft: (draftId: DraftId, title: string) => void
-  deleteDraft: (draftId: DraftId) => void
+  /** Moves a draft to the trash. It can be restored from the Trash view. */
+  trashDraft: (draftId: DraftId) => void
+  restoreDraft: (draftId: DraftId) => void
+  /** Removes a draft for good, with its images and compile output. */
+  deleteDraftForever: (draftId: DraftId) => void
   /** Writes any pending edit to disk now. */
   flushSave: () => Promise<void>
   /** Stops all saving, for example while a backup replaces the library. */
@@ -273,6 +277,7 @@ export const useStore = create<Store>()((set, get) => {
       if (lib === null) return
       for (const paper of lib.papers.filter((p) => p.trashedAt !== null)) get().deletePaperForever(paper.id)
       for (const project of lib.projects.filter((p) => p.trashedAt !== null)) get().deleteProjectForever(project.id)
+      for (const draft of lib.drafts.filter((d) => d.trashedAt !== null)) get().deleteDraftForever(draft.id)
     },
 
     movePaperToProject(paperId, projectId) {
@@ -409,7 +414,7 @@ export const useStore = create<Store>()((set, get) => {
       const files = TEMPLATES[template].files(title).map((f) => ({ ...f, id: newDraftFileId() }))
       const [first, ...rest] = files
       if (first === undefined) throw new Error(`template "${template}" has no files`)
-      mutate((lib) => ({ ...lib, drafts: [{ id, title, template, projectId, files: [first, ...rest], assets: [], updatedAt: Date.now() }, ...lib.drafts] }))
+      mutate((lib) => ({ ...lib, drafts: [{ id, title, template, projectId, files: [first, ...rest], assets: [], updatedAt: Date.now(), trashedAt: null }, ...lib.drafts] }))
       return id
     },
 
@@ -461,9 +466,21 @@ export const useStore = create<Store>()((set, get) => {
       mutate((lib) => ({ ...lib, drafts: lib.drafts.map((d) => (d.id === draftId ? { ...d, title, updatedAt: Date.now() } : d)) }))
     },
 
-    deleteDraft(draftId) {
+    trashDraft(draftId) {
+      mutate((lib) => ({ ...lib, drafts: lib.drafts.map((d) => (d.id === draftId ? { ...d, trashedAt: Date.now() } : d)) }))
+      const route = get().route
+      if (route.kind === 'draft' && route.draftId === draftId) get().navigate({ kind: 'newDraft' })
+    },
+
+    restoreDraft(draftId) {
+      mutate((lib) => ({ ...lib, drafts: lib.drafts.map((d) => (d.id === draftId ? { ...d, trashedAt: null } : d)) }))
+    },
+
+    deleteDraftForever(draftId) {
+      void window.abstractApp.draftDeleteFiles(draftId).catch(() => undefined)
       mutate((lib) => ({ ...lib, drafts: lib.drafts.filter((d) => d.id !== draftId) }))
-      if (get().route.kind === 'draft') get().navigate({ kind: 'newDraft' })
+      const route = get().route
+      if (route.kind === 'draft' && route.draftId === draftId) get().navigate({ kind: 'newDraft' })
     }
   }
 })

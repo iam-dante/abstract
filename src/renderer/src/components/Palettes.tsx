@@ -134,7 +134,7 @@ export function SearchDialog(): ReactNode {
             .filter((h) => `${h.text} ${h.comment}`.toLowerCase().includes(q))
             .slice(0, 6)
             .map((h): Result => ({ kind: 'highlight', id: h.id, title: h.text, subtitle: library.papers.find((p) => p.id === h.paperId)?.title ?? '', run: () => openPaper(h.paperId, h.id) }))
-    const drafts = library.drafts
+    const drafts = library.drafts.filter((d) => d.trashedAt === null)
       .filter((d) => q === '' || d.title.toLowerCase().includes(q) || d.files.some((f) => f.content.toLowerCase().includes(q)))
       .slice(0, 4)
       .map((d): Result => ({ kind: 'draft', id: d.id, title: d.title, subtitle: `${d.files.length} files`, run: () => navigate({ kind: 'draft', draftId: d.id }) }))

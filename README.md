@@ -8,7 +8,8 @@ Abstract is a desktop app for reading and writing research. You import PDFs, hig
 
 - **Organize papers.** Group papers into projects and tags. Filter by reading status (unread, reading, finished). Search by title, author, venue or cite key. Switch between grid and list views.
 - **Manage projects.** Right-click a project, or click its **⋯** button, to rename it, change its icon and color, or move it to the trash. Drag projects to reorder them. Drag a paper card onto a project to add it there. On a project page, click the title or description to edit it, and click the icon to pick a new one.
-- **Use the trash.** Moving a paper or project to the trash hides it everywhere. Open **Trash** in the sidebar to restore items, delete them forever, or empty the trash.
+- **Use the trash.** Moving a paper, project or draft to the trash hides it everywhere. Open **Trash** in the sidebar to restore items, delete them forever, or empty the trash.
+- **Delete drafts.** On the **Drafts** page, hover a draft and click **⋯**, or right-click it, then choose **Move to trash**. Inside a draft, click the trash button next to its title. Deleting a draft forever from the Trash also removes its images and compiled PDF from your library folder.
 - **Import PDFs.** Click **Add papers**, press `⌘O`, or drop PDF files onto the window. Abstract copies each file into your library and reads the title, authors and page count from the PDF metadata.
 - **Read and highlight.** The reader renders PDFs with pdf.js and a selectable text layer. Select text to open the toolbar. Pick one of five colors, or press `1` to `5`. A highlight covers only the words you drag across, even when the drag ends between lines. Pages open at **Fit** width and render at twice screen resolution or better.
 - **Read in light or dark.** The sun and moon buttons in the reader switch only the paper between light and dark. The rest of the app keeps its own theme.
@@ -80,8 +81,8 @@ If Electron reports a missing binary, run `node -e "require('electron')"` once. 
 | `npm run build` | Builds main, preload and renderer into `out/`. |
 | `npm start` | Runs the built app from `out/`. |
 | `npm run typecheck` | Type-checks the Node side and the browser side separately. |
-| `npm test` | Runs the Vitest unit tests (90 tests). |
-| `npm run test:e2e` | Builds the app and drives it with Playwright (33 tests). The writing tests compile real PDFs, so they need Tectonic. |
+| `npm test` | Runs the Vitest unit tests (91 tests). |
+| `npm run test:e2e` | Builds the app and drives it with Playwright (35 tests). The writing tests compile real PDFs, so they need Tectonic. |
 | `npm run screens` | Builds the app and retakes the screenshots in `docs/screens/` using the demo library and the real Attention paper. Needs the internet. |
 | `npm run package` | Builds an unpacked app in `dist/` with electron-builder. |
 | `npm run dist` | Builds installers (DMG on macOS, NSIS on Windows, AppImage on Linux). |

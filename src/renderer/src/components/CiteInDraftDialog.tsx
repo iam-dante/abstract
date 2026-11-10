@@ -25,7 +25,7 @@ export function CiteInDraftDialog({ text, citeKey }: { text: string; citeKey: st
   const appendToDraft = useStore((s) => s.appendToDraft)
   const navigate = useStore((s) => s.navigate)
   const notify = useStore((s) => s.notify)
-  const drafts = useMemo(() => [...library.drafts].sort((a, b) => b.updatedAt - a.updatedAt), [library.drafts])
+  const drafts = useMemo(() => library.drafts.filter((d) => d.trashedAt === null).sort((a, b) => b.updatedAt - a.updatedAt), [library.drafts])
   const [draftId, setDraftId] = useState(drafts[0]?.id)
   const draft = drafts.find((d) => d.id === draftId)
   const [fileId, setFileId] = useState(draft === undefined ? undefined : defaultFile(draft)?.id)

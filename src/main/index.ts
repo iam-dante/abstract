@@ -115,6 +115,7 @@ function registerIpc(): void {
     const { draftId, path } = DraftRef.extend({ path: z.string() }).parse(raw)
     return latex.deleteAsset(draftId, path)
   })
+  ipcMain.handle(Channel.draftDeleteFiles, (_event, raw: unknown) => latex.deleteDraftFiles(DraftRef.parse(raw).draftId))
   ipcMain.handle(Channel.savePdf, async (event, raw: unknown) => {
     const { bytes, suggestedName } = z.object({ bytes: z.instanceof(Uint8Array), suggestedName: z.string() }).parse(raw)
     const target = await saveDialog(event, { title: 'Save PDF', defaultPath: suggestedName, filters: [{ name: 'PDF', extensions: ['pdf'] }] })

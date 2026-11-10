@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { clsx } from 'clsx'
 import { CircleHelp, Clock, Cloud, HardDrive, Hash, Highlighter, Inbox, MoreHorizontal, Network, Palette, PenLine, Plus, Search, Settings as SettingsIcon, SquarePen, Star, TextCursorInput, Trash2 } from 'lucide-react'
-import { livePapers, liveProjectIds, liveProjects } from '@shared/library'
+import { liveDrafts, livePapers, liveProjectIds, liveProjects } from '@shared/library'
 import { PaperId, SWATCHES, type Project, type Swatch } from '@shared/schema'
 import { SWATCH_HEX } from '@/lib/colors'
 import { ProjectGlyph } from '@/lib/projectIcons'
@@ -85,7 +85,7 @@ export function Sidebar(): ReactNode {
   const papers = livePapers(library)
   const projects = liveProjects(library)
   const liveIds = liveProjectIds(library)
-  const trashCount = library.papers.filter((p) => p.trashedAt !== null).length + library.projects.filter((p) => p.trashedAt !== null).length
+  const trashCount = library.papers.filter((p) => p.trashedAt !== null).length + library.projects.filter((p) => p.trashedAt !== null).length + library.drafts.filter((d) => d.trashedAt !== null).length
   const countFor = (pred: (p: (typeof papers)[number]) => boolean): number => papers.filter(pred).length
   const storage = library.settings.storage
 
@@ -122,7 +122,7 @@ export function Sidebar(): ReactNode {
         <Item icon={<Star size={15} />} label="Starred" active={isScope(route, 'starred')} onClick={() => navigate({ kind: 'library', scope: { kind: 'starred' } })} />
         <Item icon={<Highlighter size={15} />} label="All highlights" count={library.highlights.length} active={route.kind === 'highlights'} onClick={() => navigate({ kind: 'highlights' })} />
         <Item icon={<Network size={15} />} label="Knowledge graph" active={route.kind === 'graph'} onClick={() => navigate({ kind: 'graph' })} />
-        <Item icon={<PenLine size={15} />} label="Drafts" count={library.drafts.length} active={route.kind === 'newDraft' || route.kind === 'draft'} onClick={() => navigate({ kind: 'newDraft' })} />
+        <Item icon={<PenLine size={15} />} label="Drafts" count={liveDrafts(library).length} active={route.kind === 'newDraft' || route.kind === 'draft'} onClick={() => navigate({ kind: 'newDraft' })} />
 
         <SectionLabel
           action={

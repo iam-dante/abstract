@@ -90,7 +90,7 @@ test('reader', async () => {
 test('drafts', async () => {
   await page.getByRole('button', { name: /^Drafts/ }).click()
   await shot('11-new-draft')
-  await page.getByRole('button', { name: /Thesis — Chapter 2/ }).click()
+  await page.getByRole('button', { name: /^Thesis — Chapter 2/ }).click()
   await expect(page.getByTestId('latex-preview').locator('.katex').first()).toBeVisible()
   await shot('08-editor')
 

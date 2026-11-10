@@ -90,3 +90,15 @@ describe('cleanQuote', () => {
     expect(cleanQuote('  dot-product atten-\n tion is much   faster ,\n and more  memory-efficient . ')).toBe('dot-product attention is much faster, and more memory-efficient.')
   })
 })
+
+describe('drafts in the trash', () => {
+  it('older libraries without trashedAt on drafts still load, and liveDrafts skips trashed ones', async () => {
+    const { Library } = await import('./schema')
+    const { liveDrafts } = await import('./library')
+    const draft = { id: 'd1', title: 'Old', template: 'blank', projectId: null, files: [{ id: 'f1', path: 'main.tex', content: '' }], updatedAt: 1 }
+    const settings = { theme: 'light', accent: 'blue', readingFont: 'serif', pageTint: 'white', highlightLabels: { yellow: '', green: '', blue: '', pink: '', purple: '' }, storage: { kind: 'local' } }
+    const lib = Library.parse({ version: 1, projects: [], tags: [], papers: [], highlights: [], drafts: [draft, { ...draft, id: 'd2', trashedAt: 5 }], settings })
+    expect(lib.drafts[0]?.trashedAt).toBeNull()
+    expect(liveDrafts(lib).map((d) => d.id)).toEqual(['d1'])
+  })
+})

@@ -337,7 +337,8 @@ async function createStarterLibrary(papersDir: string): Promise<Library> {
         projectId,
         files: [{ id: newDraftFileId(), path: 'main.tex', content: STARTER_DRAFT }],
         assets: [],
-        updatedAt: now
+        updatedAt: now,
+        trashedAt: null
       }
     ],
     settings: SETTINGS
@@ -426,7 +427,8 @@ export async function createSeedLibrary(papersDir: string, kind: SeedKind = 'sta
       { id: newDraftFileId(), path: 'sections/background.tex', content: DRAFT_BACKGROUND }
     ],
     assets: [],
-    updatedAt: now
+    updatedAt: now,
+    trashedAt: null
   }
 
   return {

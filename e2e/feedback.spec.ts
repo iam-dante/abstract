@@ -149,7 +149,7 @@ test('cite in draft inserts a cleaned quote and @ search cites while writing', a
     .toMatch(/``Additive[^`]*'' \\cite\{vaswani2017attention\}\s*$/)
 
   await page.getByRole('button', { name: /^Drafts/ }).click()
-  await page.getByRole('button', { name: /Thesis — Chapter 2/ }).click()
+  await page.getByRole('button', { name: /^Thesis — Chapter 2/ }).click()
   await page.getByRole('button', { name: 'introduction.tex', exact: true }).click()
   await page.locator('.cm-content').click()
   await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')

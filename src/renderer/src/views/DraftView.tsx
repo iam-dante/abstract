@@ -128,6 +128,7 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
   const addAssets = useStore((s) => s.addDraftAssets)
   const removeAsset = useStore((s) => s.removeDraftAsset)
   const renameDraft = useStore((s) => s.renameDraft)
+  const trashDraft = useStore((s) => s.trashDraft)
   const openDialog = useStore((s) => s.openDialog)
   const notify = useStore((s) => s.notify)
   const theme = useResolvedTheme()
@@ -619,6 +620,16 @@ function DraftEditor({ draft }: { draft: Draft }): ReactNode {
             />
             <div className="px-1 text-[11px] text-fg-subtle">{preview.words.toLocaleString()} words · LaTeX</div>
           </div>
+          <IconButton
+            label="Move draft to trash"
+            className="no-drag"
+            onClick={() => {
+              trashDraft(draft.id)
+              notify(`Moved “${draft.title}” to trash`)
+            }}
+          >
+            <Trash2 size={14} />
+          </IconButton>
         </TopBar>
         <div className="scroll-thin flex-1 overflow-y-auto px-2 pb-3">
           <SideLabel

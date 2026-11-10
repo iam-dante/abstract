@@ -14,6 +14,7 @@ export const Channel = {
   draftImportImages: 'drafts:importImages',
   draftSaveImage: 'drafts:saveImage',
   draftDeleteAsset: 'drafts:deleteAsset',
+  draftDeleteFiles: 'drafts:deleteFiles',
   savePdf: 'drafts:savePdf',
   printPreview: 'drafts:printPreview',
   driveStatus: 'drive:status',
@@ -50,6 +51,8 @@ export type AbstractApi = {
   draftImportImages: (draftId: string, paths?: string[]) => Promise<DraftAsset[]>
   draftSaveImage: (draftId: string, bytes: Uint8Array, ext: string, name?: string) => Promise<DraftAsset>
   draftDeleteAsset: (draftId: string, path: string) => Promise<void>
+  /** Removes a draft's folder (images) and its compile cache. */
+  draftDeleteFiles: (draftId: string) => Promise<void>
   savePdf: (bytes: Uint8Array, suggestedName: string) => Promise<string | null>
   printPreview: (suggestedName: string) => Promise<string | null>
   driveStatus: () => Promise<DriveStatus>

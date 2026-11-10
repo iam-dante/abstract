@@ -212,6 +212,13 @@ export function createLatexService(dataRoot: string) {
       return writeAsset(draftId, 'figures', stem, clean, bytes)
     },
 
+    /** Removes a draft's images and compile output. Used when a draft is deleted forever. */
+    async deleteDraftFiles(draftId: string): Promise<void> {
+      if (!/^[\w-]+$/.test(draftId)) throw new Error('bad draft id')
+      await rm(draftDir(draftId), { recursive: true, force: true })
+      await rm(buildDir(draftId), { recursive: true, force: true })
+    },
+
     async deleteAsset(draftId: string, path: string): Promise<void> {
       await rm(safeRelative(draftDir(draftId), path), { force: true })
     },

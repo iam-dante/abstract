@@ -15,6 +15,7 @@ const api: AbstractApi = {
   draftImportImages: (draftId, paths) => ipcRenderer.invoke(Channel.draftImportImages, { draftId, paths }),
   draftSaveImage: (draftId, bytes, ext, name) => ipcRenderer.invoke(Channel.draftSaveImage, { draftId, bytes, ext, name }),
   draftDeleteAsset: (draftId, path) => ipcRenderer.invoke(Channel.draftDeleteAsset, { draftId, path }),
+  draftDeleteFiles: (draftId) => ipcRenderer.invoke(Channel.draftDeleteFiles, { draftId }),
   savePdf: (bytes, suggestedName) => ipcRenderer.invoke(Channel.savePdf, { bytes, suggestedName }),
   printPreview: (suggestedName) => ipcRenderer.invoke(Channel.printPreview, suggestedName),
   driveStatus: () => ipcRenderer.invoke(Channel.driveStatus),

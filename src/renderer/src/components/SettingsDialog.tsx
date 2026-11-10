@@ -276,7 +276,7 @@ function Storage(): ReactNode {
           {[
             ['Papers', library.papers.length],
             ['Highlights', library.highlights.length],
-            ['Drafts', library.drafts.length]
+            ['Drafts', library.drafts.filter((d) => d.trashedAt === null).length]
           ].map(([label, n]) => (
             <div key={label} className="rounded-xl bg-surface px-3.5 py-2.5 shadow-xs">
               <div className="text-[18px] font-semibold tabular-nums">{n}</div>

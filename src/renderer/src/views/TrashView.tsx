@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react'
-import { FileText, RotateCcw, Trash2 } from 'lucide-react'
+import { FileText, PenLine, RotateCcw, Trash2 } from 'lucide-react'
 import { formatAuthors } from '@shared/library'
 import { ProjectGlyph } from '@/lib/projectIcons'
 import { timeAgo } from '@/lib/time'
@@ -13,20 +13,24 @@ export function TrashView(): ReactNode {
   const restoreProject = useStore((s) => s.restoreProject)
   const deletePaperForever = useStore((s) => s.deletePaperForever)
   const deleteProjectForever = useStore((s) => s.deleteProjectForever)
+  const restoreDraft = useStore((s) => s.restoreDraft)
+  const deleteDraftForever = useStore((s) => s.deleteDraftForever)
   const emptyTrash = useStore((s) => s.emptyTrash)
   const openDialog = useStore((s) => s.openDialog)
 
   const papers = library.papers.filter((p) => p.trashedAt !== null).sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0))
   const projects = library.projects.filter((p) => p.trashedAt !== null)
-  const empty = papers.length === 0 && projects.length === 0
+  const drafts = library.drafts.filter((d) => d.trashedAt !== null).sort((a, b) => (b.trashedAt ?? 0) - (a.trashedAt ?? 0))
+  const total = papers.length + projects.length + drafts.length
+  const empty = total === 0
 
-  const confirmDelete = (what: string, onConfirm: () => void): void =>
-    openDialog({ kind: 'confirm', title: `Delete ${what} forever?`, body: 'This cannot be undone. PDF files are removed from your library folder.', confirmLabel: 'Delete forever', onConfirm })
+  const confirmDelete = (what: string, onConfirm: () => void, body = 'This cannot be undone. PDF files are removed from your library folder.'): void =>
+    openDialog({ kind: 'confirm', title: `Delete ${what} forever?`, body, confirmLabel: 'Delete forever', onConfirm })
 
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="trash-view">
       <TopBar className="justify-end px-4">
-        <Button size="sm" variant="danger" className="no-drag" disabled={empty} onClick={() => confirmDelete(`${papers.length + projects.length} item${papers.length + projects.length === 1 ? '' : 's'}`, emptyTrash)}>
+        <Button size="sm" variant="danger" className="no-drag" disabled={empty} onClick={() => confirmDelete(`${total} item${total === 1 ? '' : 's'}`, emptyTrash, 'This cannot be undone. PDF files, draft images and compiled PDFs are removed from your library folder.')}>
           <Trash2 size={13} /> Empty trash
         </Button>
       </TopBar>
@@ -51,6 +55,22 @@ export function TrashView(): ReactNode {
                   subtitle={`Removed ${timeAgo(project.trashedAt ?? 0)} · papers stay in your library`}
                   onRestore={() => restoreProject(project.id)}
                   onDelete={() => confirmDelete(`“${project.name}”`, () => deleteProjectForever(project.id))}
+                />
+              ))}
+            </section>
+          )}
+
+          {drafts.length > 0 && (
+            <section className="mt-8">
+              <h2 className="mb-2 text-[12px] font-semibold text-fg-muted">Drafts</h2>
+              {drafts.map((draft) => (
+                <Row
+                  key={draft.id}
+                  icon={<PenLine size={15} className="text-fg-subtle" />}
+                  title={draft.title}
+                  subtitle={`${draft.files.length} file${draft.files.length === 1 ? '' : 's'} · removed ${timeAgo(draft.trashedAt ?? 0)}`}
+                  onRestore={() => restoreDraft(draft.id)}
+                  onDelete={() => confirmDelete(`“${draft.title}”`, () => deleteDraftForever(draft.id), 'This cannot be undone. The draft, its images and its compiled PDF are removed from your library folder.')}
                 />
               ))}
             </section>

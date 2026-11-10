@@ -113,6 +113,7 @@ export function backlinksTo(library: Library, paperId: PaperId): Highlight[] {
 
 export const livePapers = (library: Library): Paper[] => library.papers.filter((p) => p.trashedAt === null)
 export const liveProjects = (library: Library): Library['projects'] => library.projects.filter((p) => p.trashedAt === null)
+export const liveDrafts = (library: Library): Library['drafts'] => library.drafts.filter((d) => d.trashedAt === null)
 export const liveProjectIds = (library: Library): Set<ProjectId> => new Set(liveProjects(library).map((p) => p.id))
 
 export function moveBefore<T extends { id: string }>(items: readonly T[], movingId: string, targetId: string): T[] {

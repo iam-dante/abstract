@@ -81,7 +81,7 @@ test('link dialog connects a highlight to another paper and the peek opens', asy
 
 test('drafts render LaTeX with numbered equations and library citations', async () => {
   await page.getByRole('button', { name: /^Drafts/ }).click()
-  await page.getByRole('button', { name: /Thesis — Chapter 2/ }).click()
+  await page.getByRole('button', { name: /^Thesis — Chapter 2/ }).click()
   const preview = page.getByTestId('latex-preview')
   await expect(preview).toContainText('Scaled dot-product attention')
   await expect(preview.locator('.katex').first()).toBeVisible()
