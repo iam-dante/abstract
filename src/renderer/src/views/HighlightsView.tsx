@@ -43,7 +43,7 @@ export function HighlightsView(): ReactNode {
               <div className="mt-2 space-y-3">
                 {items.map((h) => (
                   <button key={h.id} type="button" onClick={() => openPaper(paper.id, h.id)} className="block w-full border-l-[3px] pl-3 text-left" style={{ borderColor: HIGHLIGHT_HEX[h.color] }}>
-                    <p className="font-serif text-[14px] leading-[1.55]">“{h.text}”</p>
+                    <p className="paper-quote text-[15px] leading-[1.5]">“{h.text}”</p>
                     {h.comment !== '' && <p className="mt-1 text-[13px] text-fg-muted">{h.comment}</p>}
                     <span className="mt-1 flex items-center gap-2 text-[11px] text-fg-subtle">
                       p. {h.page}

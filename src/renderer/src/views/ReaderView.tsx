@@ -3,6 +3,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { ChevronLeft, Copy, Folder, Link2, Minus, Moon, PanelRight, Plus, Quote, StickyNote, Sun, Trash2, FileWarning, Upload } from 'lucide-react'
 import { clsx } from 'clsx'
 import { tidyNote } from '@/lib/notes'
+import { usePaperFont } from '@/lib/paperFont'
 import { cleanQuote } from '@shared/library'
 import { HIGHLIGHT_COLORS, type HighlightColor, type HighlightId, type Paper } from '@shared/schema'
 import { highlightsFor } from '@shared/library'
@@ -36,6 +37,7 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
   const openDialog = useStore((s) => s.openDialog)
 
   const [doc, setDoc] = useState<PDFDocumentProxy | null>(null)
+  const paperFont = usePaperFont(doc, paper.pdfFile)
   const [error, setError] = useState<string | null>(null)
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   const [fitZoom, setFitZoom] = useState(1)
@@ -135,7 +137,7 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
   }
 
   return (
-    <div className={clsx('flex h-full min-w-0 flex-1', paperTheme === 'dark' && 'paper-dark')}>
+    <div className={clsx('flex h-full min-w-0 flex-1', paperTheme === 'dark' && 'paper-dark')} style={{ '--paper-font': paperFont } as React.CSSProperties}>
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar className="justify-between px-3">
           <div className="no-drag flex min-w-0 items-center gap-1 text-[13px] text-fg-muted">

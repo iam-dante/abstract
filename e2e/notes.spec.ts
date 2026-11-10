@@ -79,3 +79,9 @@ test('tags can be added, created and removed while reading', async () => {
     return (await attention()).tagIds.map((id) => lib.tags.find((t) => t.id === id)?.name)
   }).not.toContain('Methods')
 })
+
+test('highlight quotes use the paper\'s own upright font, not an italic', async () => {
+  const quote = page.getByTestId('notes-panel').locator('.paper-quote').first()
+  await expect.poll(() => quote.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Times/)
+  expect(await quote.evaluate((el) => getComputedStyle(el).fontStyle)).toBe('normal')
+})

@@ -37,6 +37,7 @@ The accent follows the user's choice in **Settings → Appearance**. Highlight c
 | Body and controls | Inter | 13 px, 450, tracking −0.6% |
 | Labels (`.eyebrow`) | Inter | 12 px, 480, `--fg-subtle` |
 | Code and paths | SF Mono, then system mono | 12 to 13 px |
+| Highlight quotes (`.paper-quote`) | The paper's own body font, detected by `lib/paperFont.ts`; Times when unknown | 13.5 to 15 px, upright, regular |
 
 Inter is a variable font bundled with the app, so in-between weights like 450 and 520 render the same everywhere. Tailwind's `font-medium`, `font-semibold` and `font-bold` map to 520, 580 and 640, which reads calmer than the usual 500, 600 and 700.
 

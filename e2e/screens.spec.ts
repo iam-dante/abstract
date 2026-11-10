@@ -48,6 +48,8 @@ test('library', async () => {
 test('reader', async () => {
   await page.getByRole('button', { name: /Attention Is All You Need/ }).first().click()
   await expect(page.locator('[data-page="1"] .textLayer span').first()).toBeVisible({ timeout: 15_000 })
+  // Highlight quotes take the paper's own typeface (Times for this NeurIPS paper).
+  await expect.poll(() => page.getByTestId('notes-panel').locator('.paper-quote').first().evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/Times/)
   // With the real paper this is a line of the abstract; with the offline sample, the title.
   const bleu = page.locator('[data-page="1"] .textLayer span', { hasText: '28.4 BLEU' })
   const span = (await bleu.count()) > 0 ? bleu.first() : page.locator('[data-page="1"] .textLayer span', { hasText: 'Transformer' }).first()

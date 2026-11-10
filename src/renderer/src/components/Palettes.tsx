@@ -58,7 +58,7 @@ export function LinkPaperDialog({ highlightId }: { highlightId: HighlightId }): 
     <Modal onClose={close} width={600} className="flex flex-col" labelledBy="link-title">
       <div className="border-b border-line px-4 pt-3 pb-3">
         <div id="link-title" className="text-[11px] font-medium text-fg-subtle">LINK SELECTION</div>
-        <p className="mt-1 line-clamp-2 font-serif text-[13px] text-fg-muted italic">“{highlight.text}”</p>
+        <p className="paper-quote mt-1 line-clamp-2 text-[14px] leading-[1.45] text-fg">“{highlight.text}”</p>
       </div>
       <div className="flex items-center gap-2 border-b border-line px-4">
         <Search size={15} className="text-fg-subtle" />
@@ -170,7 +170,7 @@ export function SearchDialog(): ReactNode {
           <button key={`${r.kind}-${r.id}`} type="button" onMouseEnter={() => keys.setIndex(i)} onClick={() => run(r)} className={clsx('flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left', keys.index === i && 'bg-accent-soft')}>
             <span className="shrink-0 text-fg-subtle">{icon[r.kind]}</span>
             <span className="min-w-0 flex-1">
-              <span className={clsx('block truncate text-[13px]', r.kind === 'highlight' ? 'font-serif italic' : 'font-medium')}>{r.title}</span>
+              <span className={clsx('block truncate text-[13px]', r.kind === 'highlight' ? 'paper-quote text-[14px]' : 'font-medium')}>{r.title}</span>
               <span className="block truncate text-[11px] text-fg-muted">{r.subtitle}</span>
             </span>
           </button>

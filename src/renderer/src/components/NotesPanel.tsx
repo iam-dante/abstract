@@ -180,7 +180,7 @@ function HighlightBlock({ highlight, active, onSelect, onPeek }: { highlight: Hi
   return (
     <div className={clsx('rounded-md transition-colors', active && 'bg-accent-soft/60')}>
       <button type="button" onClick={onSelect} className="block w-full border-l-[3px] py-0.5 pl-3 text-left" style={{ borderColor: HIGHLIGHT_HEX[highlight.color] }}>
-        <p className="font-serif text-[13px] leading-[1.55] text-fg-muted italic">“{highlight.text}”</p>
+        <p className="paper-quote text-[14.5px] leading-[1.5] text-fg">“{highlight.text}”</p>
         <span className="mt-1 flex items-center gap-1.5 text-[11px] text-fg-subtle">
           <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: HIGHLIGHT_HEX[highlight.color] }} />
           p. {highlight.page}
@@ -242,7 +242,7 @@ function LinksTab({ paper, highlights, onPeek, onSelectHighlight }: { paper: Pap
         {outgoing.map(({ h, linked }) =>
           linked === undefined ? null : (
             <div key={`${h.id}-${linked.id}`} className="rounded-lg border border-line p-2.5">
-              <button type="button" onClick={() => onSelectHighlight(h)} className="line-clamp-2 text-left font-serif text-[12px] text-fg-muted italic">
+              <button type="button" onClick={() => onSelectHighlight(h)} className="paper-quote line-clamp-2 text-left text-[13.5px] leading-[1.45] text-fg">
                 “{h.text}”
               </button>
               <button type="button" onClick={(e) => onPeek(linked.id, e.currentTarget)} className="mt-1.5 flex items-center gap-1.5 text-[12px] font-medium text-accent">
@@ -260,7 +260,7 @@ function LinksTab({ paper, highlights, onPeek, onSelectHighlight }: { paper: Pap
           return (
             <button key={h.id} type="button" onClick={() => source !== undefined && openPaper(source.id, h.id)} className="block w-full rounded-lg border border-line p-2.5 text-left hover:border-accent">
               <span className="block text-[12px] font-medium">{source?.title ?? 'Unknown paper'}</span>
-              <span className="mt-1 line-clamp-2 font-serif text-[12px] text-fg-muted italic">“{h.text}”</span>
+              <span className="paper-quote mt-1 line-clamp-2 text-[13.5px] leading-[1.45] text-fg">“{h.text}”</span>
             </button>
           )
         })}
@@ -355,7 +355,7 @@ function PeekCard({ paperId, top, from, onClose }: { paperId: PaperId; top: numb
       {excerpt !== '' && (
         <div className="mx-4 mt-3 flex gap-2 rounded-lg bg-muted p-3">
           <Quote size={13} className="mt-0.5 shrink-0 text-fg-subtle" />
-          <p className="line-clamp-4 font-serif text-[12.5px] leading-[1.55] text-fg-muted italic">{excerpt}</p>
+          <p className="paper-quote line-clamp-4 text-[14px] leading-[1.5] text-fg-muted">{excerpt}</p>
         </div>
       )}
       <div className="mx-4 mt-3 flex flex-wrap gap-1 text-[11px] text-fg-muted">

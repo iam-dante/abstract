@@ -246,6 +246,9 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, .c
 .tex-preview [data-heading] { cursor: pointer; }
 .tex-preview [data-heading]:hover { text-decoration: underline; text-decoration-color: var(--line); }
 
+/* Highlight quotes use the paper's own typeface (set per paper in the reader, Times elsewhere). */
+.paper-quote { font-family: var(--paper-font, 'Times New Roman', Times, 'Nimbus Roman', 'Liberation Serif', serif); font-style: normal; font-weight: 400; letter-spacing: 0; font-feature-settings: normal; }
+
 /* Paged live preview: real page sizes and LaTeX metrics, so pages break close to the compiled PDF. */
 .paper-sheet-frame { flex-shrink: 0; }
 .paper-sheet { position: relative; transform-origin: 0 0; background: var(--page); color: var(--page-fg); box-shadow: 0 1px 3px rgb(0 0 0 / 0.1), 0 6px 20px rgb(0 0 0 / 0.06); overflow: hidden; }

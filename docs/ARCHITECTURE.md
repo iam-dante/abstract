@@ -84,6 +84,8 @@ Some decisions in this shape:
 
 `src/renderer/src/components/PdfViewer.tsx` renders one `PdfPage` per page.
 
+Highlight quotes beside the paper use the paper's own typeface. `lib/paperFont.ts` counts which font sets most of the text on page 2, reads its real name (the reader opens PDFs with pdf.js's `fontExtraProperties` so names are available), and maps it to a CSS font stack. The result is set as `--paper-font` on the reader and used by the `.paper-quote` class. Quotes shown outside the reader use Times.
+
 1. All page sizes are read up front, so the scroll height is correct before any page renders.
 2. Pages render when they come within 1200 px of the viewport. An `IntersectionObserver` triggers this.
 3. Each page draws a canvas at device pixel ratio, then builds a pdf.js `TextLayer` on top. The text layer is transparent but selectable.
@@ -183,6 +185,7 @@ Images live in `drafts/<draft>/figures/` in the library folder. The draft record
 | Cite search | `src/renderer/src/lib/citeSearch.test.ts` | Ranking papers by author, title word and year. |
 | Google sign-in | `src/main/googleAuth.test.ts` | Client file parsing, PKCE, consent URL, callback state check, email claim. |
 | Library folder | `src/main/dataDir.test.ts` | Fresh installs, reinstalls, and moving a library from older locations. |
+| Paper font | `src/renderer/src/lib/paperFont.test.ts` | Mapping PDF font names (Times, Computer Modern, Palatino, Helvetica…) to CSS fonts, and the Times fallback. |
 | Passage finder | `src/main/realPaper.test.ts` | Finding a quote across line breaks and mid-line, with rectangles that match where the text was drawn. |
 | Backups | `src/main/backup.test.ts` | Round trip, moving the old library aside, rejecting other zips and damaged libraries, blocking paths that escape the folder, and restore on first start. |
 | End to end | `e2e/app.spec.ts`, `e2e/feedback.spec.ts`, `e2e/writing.spec.ts`, `e2e/latex-workflow.spec.ts` | Launch the built app against a temporary library. Cover the reader and library, citations, images, editor help, real PDF compiles, three-page papers, automatic page overflow, included files, stale PDF mappings, image-only recompiles, and packages for inserted tables and links. |

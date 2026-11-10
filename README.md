@@ -13,7 +13,7 @@ Abstract is a desktop app for reading and writing research. You import PDFs, hig
 - **Read and highlight.** The reader renders PDFs with pdf.js and a selectable text layer. Select text to open the toolbar. Pick one of five colors, or press `1` to `5`. A highlight covers only the words you drag across, even when the drag ends between lines. Pages open at **Fit** width and render at twice screen resolution or better.
 - **Read in light or dark.** The sun and moon buttons in the reader switch only the paper between light and dark. The rest of the app keeps its own theme.
 - **Resize the reader.** Drag the line between the PDF and the notes panel. Double-click it to reset. Abstract remembers the width.
-- **Take notes.** Each paper has reading notes with headings and lists. Each highlight can have its own comment. When you click away from a note, Abstract tidies it: spaces at the ends of lines and extra empty lines left by pressing Enter are removed.
+- **Take notes.** Each paper has reading notes with headings and lists. Each highlight can have its own comment. Highlighted passages appear beside the paper in the paper's own typeface, upright and full size, so they read like the page they came from. Abstract finds the paper's main font (for example Times or Computer Modern) and uses the closest match on your computer. When you click away from a note, Abstract tidies it: spaces at the ends of lines and extra empty lines left by pressing Enter are removed.
 - **Tag while you read.** In the reader's notes panel, click **+** next to **Tags** to add a tag. Type to find an existing tag, or type a new name and press Enter to create it. Click the **×** on a tag to remove it. New tags appear in the sidebar right away.
 - **Link ideas.** Choose **Link to paper** on a selection to connect it to another paper. Linked papers show a peek card and appear in that paper's backlinks. The knowledge graph draws every link.
 - **Cite while you write.** In a draft, type `@` and part of an author, title word or year, for example `@beltagy` or `@flash`. Use the arrow keys and press Enter to insert `\cite{key}`. Inside `\cite{` the same search works for each key. In the reader, **Cite in draft** adds the selected passage to a draft as a quote with its citation. Line breaks and hyphenation from the PDF are cleaned up first.
@@ -80,8 +80,8 @@ If Electron reports a missing binary, run `node -e "require('electron')"` once. 
 | `npm run build` | Builds main, preload and renderer into `out/`. |
 | `npm start` | Runs the built app from `out/`. |
 | `npm run typecheck` | Type-checks the Node side and the browser side separately. |
-| `npm test` | Runs the Vitest unit tests (88 tests). |
-| `npm run test:e2e` | Builds the app and drives it with Playwright (32 tests). The writing tests compile real PDFs, so they need Tectonic. |
+| `npm test` | Runs the Vitest unit tests (90 tests). |
+| `npm run test:e2e` | Builds the app and drives it with Playwright (33 tests). The writing tests compile real PDFs, so they need Tectonic. |
 | `npm run screens` | Builds the app and retakes the screenshots in `docs/screens/` using the demo library and the real Attention paper. Needs the internet. |
 | `npm run package` | Builds an unpacked app in `dist/` with electron-builder. |
 | `npm run dist` | Builds installers (DMG on macOS, NSIS on Windows, AppImage on Linux). |
