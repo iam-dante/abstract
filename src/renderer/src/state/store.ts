@@ -235,7 +235,7 @@ export const useStore = create<Store>()((set, get) => {
             venue: '',
             year: file.year,
             citeKey,
-            abstract: '',
+            abstract: file.abstract,
             projectIds: projectId === null ? [] : [projectId],
             tagIds,
             status: 'unread',

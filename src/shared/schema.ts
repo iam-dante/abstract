@@ -135,6 +135,7 @@ export const ImportedPdf = z.object({
   title: z.string(),
   authors: z.array(z.string()),
   pageCount: z.number().int().nonnegative(),
-  year: z.number().int().nullable()
+  year: z.number().int().nullable(),
+  abstract: z.string().default('')
 })
 export type ImportedPdf = z.infer<typeof ImportedPdf>

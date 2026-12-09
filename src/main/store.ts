@@ -4,6 +4,7 @@ import { PDFDocument } from 'pdf-lib'
 import { nanoid } from 'nanoid'
 import { ImportedPdf, Library } from '@shared/schema'
 import { createSeedLibrary, type SeedKind } from './seed'
+import { frontMatterFromLines, isPlaceholderAuthor, isPlaceholderTitle, readFirstPageLines } from './frontMatter'
 
 export type LibraryStore = {
   load: () => Promise<Library>
@@ -45,7 +46,10 @@ export function createLibraryStore(root: string, seed: SeedKind = 'starter'): Li
         await writeAtomically(seeded)
         return seeded
       }
-      return Library.parse(JSON.parse(raw))
+      const library = Library.parse(JSON.parse(raw))
+      const repaired = await repairImportedTitles(library, papersDir)
+      if (repaired !== library) await writeAtomically(repaired)
+      return repaired
     },
 
     save(raw) {
@@ -59,11 +63,15 @@ export function createLibraryStore(root: string, seed: SeedKind = 'starter'): Li
       const bytes = await readFile(sourcePath)
       const doc = await PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false })
       const fallbackTitle = basename(sourcePath, extname(sourcePath)).replace(/[_-]+/g, ' ')
-      const title = doc.getTitle()?.trim() || fallbackTitle
-      const authors = (doc.getAuthor() ?? '')
+      // A scanned PDF has no text layer, and a broken one may not parse; both still import.
+      const printed = await readFirstPageLines(new Uint8Array(bytes)).then(frontMatterFromLines, () => null)
+      const metaTitle = doc.getTitle()?.trim() ?? ''
+      const title = (isPlaceholderTitle(metaTitle) ? null : metaTitle) || printed?.title || metaTitle || fallbackTitle
+      const metaAuthors = (doc.getAuthor() ?? '')
         .split(/[;,]| and /)
         .map((a) => a.trim())
-        .filter((a) => a.length > 0)
+        .filter((a) => a.length > 0 && !isPlaceholderAuthor(a))
+      const authors = metaAuthors.length > 0 ? metaAuthors : (printed?.authors ?? [])
       const pdfFile = `${nanoid(12)}.pdf`
       await copyFile(sourcePath, join(papersDir, pdfFile))
       return ImportedPdf.parse({
@@ -71,7 +79,8 @@ export function createLibraryStore(root: string, seed: SeedKind = 'starter'): Li
         title,
         authors,
         pageCount: doc.getPageCount(),
-        year: doc.getCreationDate()?.getFullYear() ?? null
+        year: doc.getCreationDate()?.getFullYear() ?? null,
+        abstract: printed?.abstract ?? ''
       })
     },
 
@@ -87,4 +96,26 @@ export function createLibraryStore(root: string, seed: SeedKind = 'starter'): Li
       return writes.catch(() => undefined)
     }
   }
+}
+
+/**
+ * Papers imported before titles were read from the first page kept their file name as the
+ * title ("2305.18355v2"). Fills in title, authors and abstract for those, once. The cite key
+ * is left alone, since drafts may already cite it. Returns the same object when nothing changed.
+ */
+export async function repairImportedTitles(library: Library, papersDir: string): Promise<Library> {
+  let changed = false
+  const papers = await Promise.all(
+    library.papers.map(async (paper) => {
+      if (paper.pdfFile === null || !isPlaceholderTitle(paper.title) || paper.authors.length > 0) return paper
+      const printed = await readFile(join(papersDir, basename(paper.pdfFile)))
+        .then((bytes) => readFirstPageLines(new Uint8Array(bytes)))
+        .then(frontMatterFromLines, () => null)
+      const title = printed?.title
+      if (printed == null || title == null) return paper
+      changed = true
+      return { ...paper, title, authors: printed.authors, abstract: paper.abstract || printed.abstract }
+    })
+  )
+  return changed ? { ...library, papers } : library
 }
