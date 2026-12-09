@@ -107,6 +107,23 @@ export function highlightsFor(library: Library, paperId: PaperId): Highlight[] {
   return library.highlights.filter((h) => h.paperId === paperId).sort((a, b) => a.page - b.page || (a.rects[0]?.y ?? 0) - (b.rects[0]?.y ?? 0))
 }
 
+/** A highlight's category: its own label, or for older highlights the label of its color. '' means none. */
+export function highlightLabel(h: Highlight, colorLabels: Library['settings']['highlightLabels']): string {
+  return (h.label ?? colorLabels[h.color] ?? '').trim()
+}
+
+/** Categories to offer when labelling a highlight: the color labels from settings, then any used in the library. */
+export function labelOptions(library: Library): string[] {
+  const seen = new Map<string, string>()
+  const add = (l: string | undefined): void => {
+    const t = (l ?? '').trim()
+    if (t !== '' && !seen.has(t.toLowerCase())) seen.set(t.toLowerCase(), t)
+  }
+  Object.values(library.settings.highlightLabels).forEach(add)
+  library.highlights.forEach((h) => add(h.label))
+  return [...seen.values()]
+}
+
 export function backlinksTo(library: Library, paperId: PaperId): Highlight[] {
   return library.highlights.filter((h) => h.links.includes(paperId))
 }

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
 
-type Saved = { papers: Array<{ title: string; notes: string; tagIds: string[] }>; tags: Array<{ id: string; name: string }>; highlights: Array<{ paperId: string; comment: string }> }
+type Saved = { papers: Array<{ id: string; title: string; notes: string; tagIds: string[] }>; tags: Array<{ id: string; name: string }>; highlights: Array<{ id: string; paperId: string; comment: string; label?: string }> }
 
 let app: ElectronApplication
 let page: Page
@@ -84,4 +84,35 @@ test('highlight quotes are upright Inter, not an italic serif', async () => {
   const quote = page.getByTestId('notes-panel').locator('.highlight-quote').first()
   await expect.poll(() => quote.evaluate((el) => getComputedStyle(el).fontFamily)).toMatch(/^"?Inter/)
   expect(await quote.evaluate((el) => getComputedStyle(el).fontStyle)).toBe('normal')
+})
+
+test('the Notes tab lists only highlights with a note; every highlight is on the Highlights tab', async () => {
+  const panel = page.getByTestId('notes-panel')
+  const paper = await attention()
+  const all = (await saved()).highlights.filter((h) => h.paperId === paper.id)
+  const withNote = all.filter((h) => h.comment.trim() !== '')
+  expect(withNote.length).toBeLessThan(all.length)
+  await expect(panel.locator('textarea[data-comment]')).toHaveCount(withNote.length)
+  await panel.getByRole('button', { name: /^Highlights/ }).click()
+  await expect(panel.locator('textarea[data-comment]')).toHaveCount(all.length)
+})
+
+test('a highlight can take any category, or none', async () => {
+  const panel = page.getByTestId('notes-panel')
+  const block = panel.locator('textarea[data-comment]').first().locator('..')
+  const id = await panel.locator('textarea[data-comment]').first().getAttribute('data-comment')
+  const labelOf = async (): Promise<string | undefined> => (await saved()).highlights.find((h) => h.id === id)?.label
+  const open = async (): Promise<void> => {
+    const add = block.getByRole('button', { name: 'Add category' })
+    if (await add.isVisible()) await add.click()
+    else await block.getByRole('button', { name: /^Category:/ }).click()
+  }
+  await open()
+  await page.getByTestId('label-picker').getByLabel('Category name').fill('Surprising')
+  await page.getByTestId('label-picker').getByLabel('Category name').press('Enter')
+  await expect(block.getByRole('button', { name: 'Category: Surprising' })).toBeVisible()
+  await expect.poll(labelOf).toBe('Surprising')
+  await block.getByRole('button', { name: 'Remove category' }).click()
+  await expect(block.getByRole('button', { name: 'Add category' })).toBeVisible()
+  await expect.poll(labelOf).toBe('')
 })

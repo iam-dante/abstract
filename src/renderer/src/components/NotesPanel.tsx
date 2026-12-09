@@ -7,6 +7,7 @@ import { ReadingStatus, SWATCHES, type Highlight, type Paper, type PaperId, type
 import { HIGHLIGHT_HEX, chipStyle } from '@/lib/colors'
 import { parseNotes, tidyNote } from '@/lib/notes'
 import { useLibrary, useStore } from '@/state/store'
+import { LabelPicker } from './LabelPicker'
 import { TopBar } from '@/components/TopBar'
 import { IconButton, NeutralChip } from './ui'
 
@@ -17,6 +18,9 @@ type Props = {
   paper: Paper
   highlights: Highlight[]
   active: Highlight['id'] | null
+  /** A highlight just made with "Note": shown on the Notes tab while its note is still being written. */
+  noteFor?: Highlight['id'] | null
+  onNoteDone?: () => void
   onSelectHighlight: (h: Highlight) => void
   onJumpToPage: (page: number) => void
   doc: PDFDocumentProxy | null
@@ -24,9 +28,12 @@ type Props = {
 
 const STATUS_LABEL: Record<Paper['status'], string> = { unread: 'Unread', reading: 'Reading', finished: 'Finished' }
 
-export function NotesPanel({ width, paper, highlights, active, onSelectHighlight, onJumpToPage, doc }: Props): ReactNode {
+export function NotesPanel({ width, paper, highlights, active, noteFor = null, onNoteDone, onSelectHighlight, onJumpToPage, doc }: Props): ReactNode {
   const library = useLibrary()
   const [tab, setTab] = useState<Tab>('notes')
+  useEffect(() => {
+    if (noteFor !== null) setTab((t) => (t === 'highlights' ? t : 'notes'))
+  }, [noteFor])
   const [peek, setPeek] = useState<{ paperId: PaperId; top: number } | null>(null)
   const linkCount = highlights.reduce((n, h) => n + h.links.length, 0) + backlinksTo(library, paper.id).length
 
@@ -55,7 +62,7 @@ export function NotesPanel({ width, paper, highlights, active, onSelectHighlight
         ))}
       </TopBar>
       <div className="scroll-thin flex-1 overflow-y-auto px-6 pt-5 pb-10">
-        {tab === 'notes' && <NotesTab paper={paper} highlights={highlights} active={active} onSelectHighlight={onSelectHighlight} onPeek={openPeek} />}
+        {tab === 'notes' && <NotesTab paper={paper} highlights={highlights} active={active} noteFor={noteFor} onNoteDone={onNoteDone} onSelectHighlight={onSelectHighlight} onPeek={openPeek} />}
         {tab === 'highlights' && <HighlightsTab highlights={highlights} active={active} onSelectHighlight={onSelectHighlight} onPeek={openPeek} />}
         {tab === 'links' && <LinksTab paper={paper} highlights={highlights} onPeek={openPeek} onSelectHighlight={onSelectHighlight} />}
         {tab === 'outline' && <OutlineTab doc={doc} onJumpToPage={onJumpToPage} />}
@@ -77,8 +84,10 @@ function Property({ icon, label, children }: { icon: ReactNode; label: string; c
   )
 }
 
-function NotesTab({ paper, highlights, active, onSelectHighlight, onPeek }: { paper: Paper; highlights: Highlight[]; active: Highlight['id'] | null; onSelectHighlight: (h: Highlight) => void; onPeek: (id: PaperId, el: HTMLElement) => void }): ReactNode {
+function NotesTab({ paper, highlights, active, noteFor, onNoteDone, onSelectHighlight, onPeek }: { paper: Paper; highlights: Highlight[]; active: Highlight['id'] | null; noteFor: Highlight['id'] | null; onNoteDone?: () => void; onSelectHighlight: (h: Highlight) => void; onPeek: (id: PaperId, el: HTMLElement) => void }): ReactNode {
   const library = useLibrary()
+  // Only highlights you wrote a note on belong here; plain highlights live on the Highlights tab.
+  const noted = highlights.filter((h) => h.comment.trim() !== '' || h.id === noteFor)
   const updatePaper = useStore((s) => s.updatePaper)
   const projects = library.projects.filter((p) => paper.projectIds.includes(p.id))
   const font = library.settings.readingFont
@@ -121,12 +130,12 @@ function NotesTab({ paper, highlights, active, onSelectHighlight, onPeek }: { pa
 
       <NotesEditor value={paper.notes} font={font} onChange={(notes) => updatePaper(paper.id, { notes })} />
 
-      {highlights.length > 0 && (
+      {noted.length > 0 && (
         <>
           <h2 className="mt-4 mb-2 text-[15px] font-semibold">From the paper</h2>
           <div className="space-y-4">
-            {highlights.map((h) => (
-              <HighlightBlock key={h.id} highlight={h} active={active === h.id} onSelect={() => onSelectHighlight(h)} onPeek={onPeek} />
+            {noted.map((h) => (
+              <HighlightBlock key={h.id} highlight={h} active={active === h.id} onSelect={() => onSelectHighlight(h)} onPeek={onPeek} onCommentBlur={h.id === noteFor ? onNoteDone : undefined} />
             ))}
           </div>
         </>
@@ -172,11 +181,10 @@ function NotesEditor({ value, font, onChange }: { value: string; font: 'serif' |
   )
 }
 
-function HighlightBlock({ highlight, active, onSelect, onPeek }: { highlight: Highlight; active: boolean; onSelect: () => void; onPeek: (id: PaperId, el: HTMLElement) => void }): ReactNode {
+function HighlightBlock({ highlight, active, onSelect, onPeek, onCommentBlur }: { highlight: Highlight; active: boolean; onSelect: () => void; onPeek: (id: PaperId, el: HTMLElement) => void; onCommentBlur?: () => void }): ReactNode {
   const library = useLibrary()
   const update = useStore((s) => s.updateHighlight)
   const openDialog = useStore((s) => s.openDialog)
-  const label = library.settings.highlightLabels[highlight.color]
   return (
     <div className={clsx('rounded-md transition-colors', active && 'bg-accent-soft/60')}>
       <button type="button" onClick={onSelect} className="block w-full border-l-[3px] py-0.5 pl-3 text-left" style={{ borderColor: HIGHLIGHT_HEX[highlight.color] }}>
@@ -184,10 +192,10 @@ function HighlightBlock({ highlight, active, onSelect, onPeek }: { highlight: Hi
         <span className="mt-1 flex items-center gap-1.5 text-[11px] text-fg-subtle">
           <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: HIGHLIGHT_HEX[highlight.color] }} />
           p. {highlight.page}
-          {label !== undefined && label !== '' && <> · {label}</>}
         </span>
       </button>
       <div className="mt-1.5 flex flex-wrap items-center gap-1 pl-3.5">
+        <LabelPicker highlight={highlight} />
         {highlight.links.map((id) => {
           const linked = library.papers.find((p) => p.id === id)
           if (linked === undefined) return null
@@ -210,6 +218,7 @@ function HighlightBlock({ highlight, active, onSelect, onPeek }: { highlight: Hi
         onBlur={() => {
           const tidy = tidyNote(highlight.comment)
           if (tidy !== highlight.comment) update(highlight.id, { comment: tidy })
+          onCommentBlur?.()
         }}
         rows={Math.max(1, highlight.comment.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 52)), 0))}
         className="mt-1 w-full resize-none bg-transparent pl-3.5 text-[13px] leading-[1.55] outline-none placeholder:text-fg-subtle"

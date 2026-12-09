@@ -217,7 +217,7 @@ function Reading(): ReactNode {
 function Highlights(): ReactNode {
   const [settings, update] = useSettings()
   return (
-    <Group title="Highlight colors" hint="Give each color a meaning. Labels show in the selection toolbar and the notes panel.">
+    <Group title="Highlight categories" hint="Categories you can give any highlight, like Key claim or Evidence. A new highlight has no category until you pick one.">
       <div className="grid grid-cols-2 gap-2">
         {HIGHLIGHT_COLORS.map((color) => (
           <label key={color} className="flex h-9 items-center gap-2.5 rounded-lg bg-surface px-3 shadow-xs focus-within:shadow-[0_0_0_1px_var(--accent)]">

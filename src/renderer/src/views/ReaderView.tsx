@@ -11,6 +11,7 @@ import { loadPdf } from '@/lib/pdf'
 import { useLibrary, useStore } from '@/state/store'
 import { PdfViewer, type PdfSelection, type PdfViewerHandle } from '@/components/PdfViewer'
 import { NotesPanel } from '@/components/NotesPanel'
+import { LabelPicker } from '@/components/LabelPicker'
 import { PanelResizer } from '@/components/PanelResizer'
 import { TopBar } from '@/components/TopBar'
 import { Button, IconButton, segmentedClass, segmentActiveClass } from '@/components/ui'
@@ -43,6 +44,7 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
   const [panelOpen, setPanelOpen] = useState(true)
   const [popover, setPopover] = useState<Popover>(null)
   const [active, setActive] = useState<HighlightId | null>(focus)
+  const [noteFor, setNoteFor] = useState<HighlightId | null>(null)
   const viewer = useRef<PdfViewerHandle>(null)
   const updateSettings = useStore((s) => s.updateSettings)
   const paperTheme = library.settings.paperTheme
@@ -229,6 +231,7 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
               onColor={(c) => createHighlight(c)}
               onNote={() => {
                 const id = createHighlight('yellow')
+                if (id !== null) setNoteFor(id)
                 if (id !== null) setPanelOpen(true)
                 if (id !== null) setTimeout(() => document.querySelector<HTMLTextAreaElement>(`[data-comment="${id}"]`)?.focus(), 50)
               }}
@@ -255,6 +258,8 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
           paper={paper}
           highlights={highlights}
           active={active}
+          noteFor={noteFor}
+          onNoteDone={() => setNoteFor(null)}
           onSelectHighlight={(h) => {
             setActive(h.id)
             viewer.current?.scrollToHighlight(h)
@@ -287,11 +292,10 @@ function SelectionToolbar({
   onCite: () => void
   onCopy: () => void
 }): ReactNode {
-  const labels = useLibrary().settings.highlightLabels
   return (
     <div style={placeAbove(anchor, 470)} className="pop-in z-30 flex h-9 items-center gap-0.5 rounded-xl bg-surface px-1.5 shadow-xl" onMouseDown={(e) => e.preventDefault()} data-testid="selection-toolbar">
       {HIGHLIGHT_COLORS.map((c, i) => (
-        <button key={c} type="button" aria-label={`Highlight ${c}`} title={`${labels[c] ?? c} (${i + 1})`} onClick={() => onColor(c)} className="flex h-7 w-6 items-center justify-center rounded hover:bg-hover">
+        <button key={c} type="button" aria-label={`Highlight ${c}`} title={`Highlight ${c} (${i + 1})`} onClick={() => onColor(c)} className="flex h-7 w-6 items-center justify-center rounded hover:bg-hover">
           <span className="h-3.5 w-3.5 rounded-full ring-1 ring-black/10" style={{ backgroundColor: HIGHLIGHT_HEX[c] }} />
         </button>
       ))}
@@ -324,7 +328,7 @@ function HighlightPopover({ id, anchor, onClose }: { id: HighlightId; anchor: { 
   const highlight = library.highlights.find((h) => h.id === id)
   if (highlight === undefined) return null
   return (
-    <div style={placeAbove(anchor, 300)} className="pop-in z-30 rounded-xl bg-surface p-2 shadow-xl" data-testid="highlight-popover">
+    <div style={placeAbove(anchor, 360)} className="pop-in z-30 rounded-xl bg-surface p-2 shadow-xl" data-testid="highlight-popover">
       <div className="flex items-center gap-0.5">
         {HIGHLIGHT_COLORS.map((c) => (
           <button key={c} type="button" aria-label={`Change to ${c}`} onClick={() => update(id, { color: c })} className="flex h-7 w-6 items-center justify-center rounded hover:bg-hover">
@@ -332,6 +336,7 @@ function HighlightPopover({ id, anchor, onClose }: { id: HighlightId; anchor: { 
           </button>
         ))}
         <span className="flex-1" />
+        <LabelPicker highlight={highlight} />
         <IconButton label="Link to paper" onClick={() => openDialog({ kind: 'linkPaper', highlightId: id })}>
           <Link2 size={13} />
         </IconButton>
