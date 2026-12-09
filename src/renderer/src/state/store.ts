@@ -85,7 +85,7 @@ type Actions = {
   disconnectDrive: () => Promise<void>
   appendToDraft: (draftId: DraftId, fileId: Draft['files'][number]['id'], text: string) => void
   addHighlight: (input: { paperId: PaperId; page: number; rects: Rect[]; text: string; color: HighlightColor }) => HighlightId
-  updateHighlight: (id: HighlightId, patch: Partial<Pick<Highlight, 'color' | 'comment' | 'links'>>) => void
+  updateHighlight: (id: HighlightId, patch: Partial<Pick<Highlight, 'color' | 'label' | 'comment' | 'links'>>) => void
   removeHighlight: (id: HighlightId) => void
   addProject: (name: string, color: Swatch) => ProjectId
   /** Returns the existing tag with this name (any case), or creates it. */
@@ -378,7 +378,7 @@ export const useStore = create<Store>()((set, get) => {
 
     addHighlight(input) {
       const id = newHighlightId()
-      mutate((lib) => ({ ...lib, highlights: [...lib.highlights, { ...input, id, comment: '', links: [], createdAt: Date.now() }] }))
+      mutate((lib) => ({ ...lib, highlights: [...lib.highlights, { ...input, id, label: '', comment: '', links: [], createdAt: Date.now() }] }))
       return id
     },
 

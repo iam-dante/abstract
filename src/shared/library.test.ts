@@ -102,3 +102,23 @@ describe('drafts in the trash', () => {
     expect(liveDrafts(lib).map((d) => d.id)).toEqual(['d1'])
   })
 })
+
+describe('highlight categories', () => {
+  it("uses the highlight's own label, falls back to its color's label only when it has none", async () => {
+    const { highlightLabel } = await import('./library')
+    const colors = { yellow: 'Key claim', green: '', blue: '', pink: '', purple: '' }
+    const h = { color: 'yellow' } as Parameters<typeof highlightLabel>[0]
+    expect(highlightLabel(h, colors)).toBe('Key claim')
+    expect(highlightLabel({ ...h, label: '' }, colors)).toBe('')
+    expect(highlightLabel({ ...h, label: ' Surprising ' }, colors)).toBe('Surprising')
+  })
+
+  it('offers color labels then labels in use, once each whatever the case', async () => {
+    const { labelOptions } = await import('./library')
+    const library = {
+      settings: { highlightLabels: { yellow: 'Key claim', green: 'Evidence', blue: '', pink: '', purple: '' } },
+      highlights: [{ label: 'evidence' }, { label: 'Surprising' }, {}, { label: '  ' }]
+    } as unknown as Parameters<typeof labelOptions>[0]
+    expect(labelOptions(library)).toEqual(['Key claim', 'Evidence', 'Surprising'])
+  })
+})

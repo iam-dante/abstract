@@ -74,6 +74,8 @@ export const Highlight = z.object({
   rects: z.array(Rect).min(1),
   text: z.string(),
   color: HighlightColor,
+  /** The highlight's own category ('' = just a highlight). Missing on older highlights, which fall back to their color's label. */
+  label: z.string().optional(),
   comment: z.string(),
   links: z.array(PaperId),
   createdAt: z.number()

@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { clsx } from 'clsx'
 import { Highlighter, Link2 } from 'lucide-react'
 import { HIGHLIGHT_COLORS, type HighlightColor } from '@shared/schema'
+import { highlightLabel } from '@shared/library'
 import { HIGHLIGHT_HEX } from '@/lib/colors'
 import { TopBar } from '@/components/TopBar'
 import { useLibrary, useStore } from '@/state/store'
@@ -47,6 +48,7 @@ export function HighlightsView(): ReactNode {
                     {h.comment !== '' && <p className="mt-1 text-[13px] text-fg-muted">{h.comment}</p>}
                     <span className="mt-1 flex items-center gap-2 text-[11px] text-fg-subtle">
                       p. {h.page}
+                      {((label) => label !== '' && <span>· {label}</span>)(highlightLabel(h, library.settings.highlightLabels))}
                       {h.links.length > 0 && (
                         <span className="flex items-center gap-1">
                           <Link2 size={11} /> {h.links.length} linked
