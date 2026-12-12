@@ -27,7 +27,8 @@ export const Channel = {
   backupExport: 'backup:export',
   backupPick: 'backup:pick',
   backupRestore: 'backup:restore',
-  restoredOnStart: 'backup:restoredOnStart'
+  restoredOnStart: 'backup:restoredOnStart',
+  openReference: 'references:open'
 } as const
 
 export type BackupCounts = { papers: number; highlights: number; drafts: number; projects: number }
@@ -70,5 +71,7 @@ export type AbstractApi = {
   backupRestore: (path: string) => Promise<{ previous: string | null }>
   /** The backup that was restored automatically when the app started, if any. */
   restoredOnStart: () => Promise<BackupInfo | null>
+  /** Finds a cited paper on the web and opens it in the browser. Resolves to where it went. */
+  openReference: (reference: { text: string; title: string | null }) => Promise<{ url: string; via: string }>
   platform: 'darwin' | 'win32' | 'linux' | (string & {})
 }

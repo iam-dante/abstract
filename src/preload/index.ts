@@ -29,6 +29,7 @@ const api: AbstractApi = {
   backupPick: () => ipcRenderer.invoke(Channel.backupPick),
   backupRestore: (path) => ipcRenderer.invoke(Channel.backupRestore, path),
   restoredOnStart: () => ipcRenderer.invoke(Channel.restoredOnStart),
+  openReference: (reference) => ipcRenderer.invoke(Channel.openReference, reference),
   platform: process.platform
 }
 
