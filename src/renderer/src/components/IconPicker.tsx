@@ -31,8 +31,8 @@ export function IconPicker({ project, anchor, onClose }: { project: Project; anc
       ref={ref}
       role="dialog"
       aria-label="Choose project icon"
-      style={{ left: Math.min(anchor.x, window.innerWidth - 260), top: Math.min(anchor.y, window.innerHeight - 250) }}
-      className="pop-in fixed z-[70] w-[244px] rounded-xl bg-surface p-3 shadow-xl"
+      style={{ left: Math.min(anchor.x, window.innerWidth - 300), top: Math.min(anchor.y, window.innerHeight - 250) }}
+      className="pop-in fixed z-[70] w-[292px] rounded-xl bg-surface p-3 shadow-xl"
     >
       <div className="mb-2 text-[11px] font-medium text-fg-subtle">Icon</div>
       <div className="grid grid-cols-8 gap-1">
@@ -43,9 +43,9 @@ export function IconPicker({ project, anchor, onClose }: { project: Project; anc
             aria-label={`Icon ${icon}`}
             aria-pressed={project.icon === icon}
             onClick={() => updateProject(project.id, { icon })}
-            className={clsx('flex h-7 w-7 items-center justify-center rounded-md', project.icon === icon ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-hover')}
+            className={clsx('flex h-8 w-8 items-center justify-center rounded-md', project.icon === icon ? 'bg-accent-soft ring-1 ring-accent' : 'hover:bg-hover')}
           >
-            <ProjectGlyph icon={icon} color={project.color} />
+            <ProjectGlyph icon={icon} color={project.color} size={18} />
           </button>
         ))}
       </div>

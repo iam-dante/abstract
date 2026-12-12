@@ -313,3 +313,41 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, .c
   .paper-print .paper-sheet-frame:last-child .paper-sheet { break-after: auto; }
   .paper-print .paper-flash { display: none; }
 }
+
+/* Project icons (lib/projectIcons.tsx). One part of each moves when whatever holds the icon is hovered. */
+.project-glyph * { transform-box: view-box; transition: transform 460ms var(--ease-snappy), opacity 320ms var(--ease-smooth); }
+.project-glyph .pg-flame, .project-glyph .pg-rays { opacity: 0; }
+.pg-lid { transform-origin: 12px 20.2px; }
+.pg-page { transform-origin: 12.8px 20px; }
+.pg-orbits, .pg-spin { transform-origin: 12px 12px; }
+.pg-pupil { transform-origin: 12px 12px; }
+.pg-twinkle { transform-origin: 18.6px 5.4px; }
+.pg-tassel { transform-origin: 20.4px 9.6px; }
+.pg-nib { transform-origin: 12px 21.6px; }
+.pg-rays { transform-origin: 12px 9px; }
+@media (prefers-reduced-motion: no-preference) {
+  :is(button, a, [role='menuitem'], .group):hover .project-glyph {
+    .pg-lid { transform: skewX(-10deg) translateY(0.4px); }
+    .pg-page { transform: rotate(-5deg) translateY(-0.6px); }
+    .pg-left { transform: translateX(-0.7px); }
+    .pg-right { transform: translateX(0.7px); }
+    .pg-bubbles { transform: translateY(-2.6px); }
+    .pg-orbits { transform: rotate(60deg); }
+    .pg-pupil { transform: translate(1.4px, -0.3px); }
+    .pg-twinkle { transform: rotate(45deg) scale(1.25); }
+    .pg-tassel { transform: rotate(18deg); }
+    .pg-cursor { transform: translateX(1.4px); }
+    .pg-spin { transform: scaleX(0.35); }
+    .pg-tube { transform: translate(0.5px, 0.9px); }
+    .pg-rays { opacity: 1; transform: scale(1.06); }
+    .pg-ship { transform: translateY(-1.3px); }
+    .pg-flame { opacity: 1; }
+    .pg-top { transform: translateY(-1px); }
+    .pg-bottom { transform: translateY(0.9px); }
+    .pg-n1 { transform: translate(-0.7px, -0.6px); }
+    .pg-n2 { transform: translate(0.6px, -0.7px); }
+    .pg-n3 { transform: translate(0.7px, 0.6px); }
+    .pg-n4 { transform: translate(-0.6px, 0.7px); }
+    .pg-nib { transform: rotate(-9deg); }
+  }
+}

@@ -310,9 +310,10 @@ function ProjectHeading({ project }: { project: Project }): ReactNode {
           const box = e.currentTarget.getBoundingClientRect()
           setPicker({ x: box.left, y: box.bottom + 6 })
         }}
-        className="press mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-accent-soft shadow-[inset_0_0_0_1px_var(--ring)] transition-[box-shadow,transform] hover:shadow-[inset_0_0_0_1px_var(--ring),0_0_0_3px_color-mix(in_srgb,var(--accent)_25%,transparent)]"
+        style={{ backgroundColor: `color-mix(in srgb, ${SWATCH_HEX[project.color]} 11%, var(--surface))` }}
+        className="press mb-5 flex h-12 w-12 items-center justify-center rounded-xl shadow-[inset_0_0_0_1px_var(--ring)] transition-[box-shadow,transform] hover:shadow-[inset_0_0_0_1px_var(--ring),0_0_0_3px_color-mix(in_srgb,var(--accent)_25%,transparent)]"
       >
-        <ProjectGlyph icon={project.icon} color={project.color} size={22} />
+        <ProjectGlyph icon={project.icon} color={project.color} size={26} />
       </button>
       <input
         aria-label="Project name"
