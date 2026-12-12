@@ -12,6 +12,7 @@ import { createGoogleDrive } from './google'
 import { createLatexService, IMAGE_EXTENSIONS } from './latex'
 import { BackupError, backupFileName, exportBackup, inspectBackup, restoreBackup, restoreDroppedBackup } from './backup'
 import type { BackupInfo } from '@shared/ipc'
+import { findPaper } from './findPaper'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const dataRoot = process.env.ABSTRACT_DATA_DIR ?? resolveDataRoot(libraryFolder(app.getPath('documents')), legacyFolders(app.getPath('userData'), app.getPath('appData')))
@@ -162,6 +163,12 @@ function registerIpc(): void {
     const info = restoredOnStart
     restoredOnStart = null
     return info
+  })
+  ipcMain.handle(Channel.openReference, async (_event, raw: unknown) => {
+    const reference = z.object({ text: z.string().max(4000), title: z.string().max(1000).nullable() }).parse(raw)
+    const found = await findPaper(reference, (url, init) => net.fetch(url, init))
+    if (found.url.startsWith('https://')) await shell.openExternal(found.url)
+    return found
   })
   ipcMain.handle(Channel.loadLibrary, () => store.load())
   ipcMain.handle(Channel.saveLibrary, (_event, raw: unknown) => store.save(raw))

@@ -42,13 +42,33 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
   const [sizes, setSizes] = useState<Size[]>([])
   const [containerWidth, setContainerWidth] = useState(0)
   const [citation, setCitation] = useState<CitationPreview | null>(null)
-  const hover = useRef<{ key: string | null; timer: ReturnType<typeof setTimeout> | undefined; token: number }>({ key: null, timer: undefined, token: 0 })
+  type Timer = ReturnType<typeof setTimeout> | undefined
+  const hover = useRef<{ key: string | null; timer: Timer; hide: Timer; token: number; shown: boolean; inCard: boolean }>({ key: null, timer: undefined, hide: undefined, token: 0, shown: false, inCard: false })
 
   const clearCitation = (): void => {
-    clearTimeout(hover.current.timer)
-    hover.current.key = null
-    hover.current.token++
+    const h = hover.current
+    clearTimeout(h.timer)
+    clearTimeout(h.hide)
+    h.key = null
+    h.token++
+    h.shown = false
+    h.inCard = false
     setCitation(null)
+  }
+
+  /** The pointer left the citation. A card that is showing waits a moment, so the pointer can move onto it. */
+  const letGo = (): void => {
+    const h = hover.current
+    if (h.key === null) return
+    if (!h.shown) {
+      clearTimeout(h.timer)
+      h.key = null
+      return
+    }
+    clearTimeout(h.hide)
+    h.hide = setTimeout(() => {
+      if (!hover.current.inCard) clearCitation()
+    }, 320)
   }
 
   /** Finds a citation under the pointer: a link into the bibliography, or a "[12]" in the text when the PDF has no links. */
@@ -95,7 +115,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
     if (event.buttons !== 0) return
     const pageEl = (event.target as HTMLElement).closest<HTMLElement>('[data-page]')
     if (pageEl === null) {
-      if (hover.current.key !== null) clearCitation()
+      letGo()
       return
     }
     const { clientX, clientY } = event
@@ -103,26 +123,32 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
     void citationAt(clientX, clientY, pageEl).then((found) => {
       if (token !== hover.current.token) return
       if (found === null) {
-        if (hover.current.key !== null) {
-          clearTimeout(hover.current.timer)
-          hover.current.key = null
-          setCitation(null)
-        }
+        letGo()
         return
       }
+      clearTimeout(hover.current.hide)
       if (found.key === hover.current.key) return
       clearTimeout(hover.current.timer)
       hover.current.key = found.key
+      hover.current.shown = false
       setCitation(null)
       hover.current.timer = setTimeout(() => {
         void found.load().then((preview) => {
-          if (hover.current.key === found.key) setCitation(preview)
+          if (hover.current.key !== found.key) return
+          hover.current.shown = preview !== null
+          setCitation(preview)
         })
       }, 220)
     })
   }
 
-  useEffect(() => () => clearTimeout(hover.current.timer), [])
+  useEffect(
+    () => () => {
+      clearTimeout(hover.current.timer)
+      clearTimeout(hover.current.hide)
+    },
+    []
+  )
 
   useEffect(() => {
     const el = scroller.current
@@ -232,7 +258,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
   }
 
   return (
-    <div ref={scroller} onMouseDown={handleMouseDown} onMouseUp={handleMouseUp} onMouseMove={handleMouseMove} onMouseLeave={clearCitation} onScroll={handleScroll} className="scroll-thin h-full overflow-auto bg-muted/60 [scrollbar-gutter:stable] dark:bg-app" data-testid="pdf-scroller">
+    <div ref={scroller} onMouseDown={handleMouseDown} onMouseUp={handleMouseUp} onMouseMove={handleMouseMove} onMouseLeave={letGo} onScroll={handleScroll} className="scroll-thin h-full overflow-auto bg-muted/60 [scrollbar-gutter:stable] dark:bg-app" data-testid="pdf-scroller">
       <div className="flex flex-col items-center gap-5 px-8 py-6">
         {containerWidth > 0 && sizes.map((size, i) => (
           <PdfPage
@@ -246,7 +272,16 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
           />
         ))}
       </div>
-      {citation !== null && <CitationCard preview={citation} />}
+      {citation !== null && (
+        <CitationCard
+          preview={citation}
+          onPointer={(inside) => {
+            hover.current.inCard = inside
+            if (inside) clearTimeout(hover.current.hide)
+            else letGo()
+          }}
+        />
+      )}
     </div>
   )
 })
