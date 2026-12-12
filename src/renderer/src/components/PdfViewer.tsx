@@ -4,6 +4,9 @@ import { clsx } from 'clsx'
 import type { Highlight, HighlightId, Rect } from '@shared/schema'
 import { hitTest, normalizeRects } from '@/lib/rects'
 import { startTextDrag, textCaretAt, textRects } from '@/lib/textSelection'
+import { numberedReferences, pageLinks, referenceForLink } from '@/lib/citations'
+import { citationNumbersAt } from '@/lib/references'
+import { CitationCard, type CitationPreview } from './CitationCard'
 
 export type PdfSelection = { page: number; rects: Rect[]; text: string; anchor: { x: number; y: number } }
 
@@ -38,6 +41,88 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
   const scroller = useRef<HTMLDivElement>(null)
   const [sizes, setSizes] = useState<Size[]>([])
   const [containerWidth, setContainerWidth] = useState(0)
+  const [citation, setCitation] = useState<CitationPreview | null>(null)
+  const hover = useRef<{ key: string | null; timer: ReturnType<typeof setTimeout> | undefined; token: number }>({ key: null, timer: undefined, token: 0 })
+
+  const clearCitation = (): void => {
+    clearTimeout(hover.current.timer)
+    hover.current.key = null
+    hover.current.token++
+    setCitation(null)
+  }
+
+  /** Finds a citation under the pointer: a link into the bibliography, or a "[12]" in the text when the PDF has no links. */
+  const citationAt = async (clientX: number, clientY: number, pageEl: HTMLElement): Promise<{ key: string; load: () => Promise<CitationPreview | null> } | null> => {
+    const page = Number(pageEl.dataset.page)
+    const box = pageEl.getBoundingClientRect()
+    const x = (clientX - box.left) / box.width
+    const y = (clientY - box.top) / box.height
+    const links = await pageLinks(doc, page)
+    const hit = links.findIndex((l) => hitTest([l.rect], x, y))
+    const link = links[hit]
+    if (link !== undefined) {
+      const anchor = { left: box.left + link.rect.x * box.width, top: box.top + link.rect.y * box.height, bottom: box.top + (link.rect.y + link.rect.h) * box.height }
+      return {
+        key: `${page}:${hit}`,
+        load: async () => {
+          const text = await referenceForLink(doc, link)
+          return text === null ? null : { anchor, numbers: [], entries: [text] }
+        }
+      }
+    }
+    if (links.length > 0) return null
+    const caret = textCaretAt(clientX, clientY)
+    if (caret === null) return null
+    const span = caret.node.parentElement
+    if (span === null) return null
+    // Brackets can land in neighbouring spans, so read the span with its neighbours on either side.
+    const before = span.previousElementSibling?.textContent ?? ''
+    const after = span.nextElementSibling?.textContent ?? ''
+    const numbers = citationNumbersAt(before + caret.node.data + after, before.length + caret.offset)
+    if (numbers === null) return null
+    const spanBox = span.getBoundingClientRect()
+    return {
+      key: `${page}:${numbers.join(',')}:${Math.round(spanBox.top)}`,
+      load: async () => {
+        const all = await numberedReferences(doc)
+        const entries = numbers.flatMap((n) => all.get(n) ?? [])
+        return entries.length === 0 ? null : { anchor: { left: clientX, top: spanBox.top, bottom: spanBox.bottom }, numbers: numbers.filter((n) => all.has(n)), entries }
+      }
+    }
+  }
+
+  const handleMouseMove = (event: React.MouseEvent): void => {
+    if (event.buttons !== 0) return
+    const pageEl = (event.target as HTMLElement).closest<HTMLElement>('[data-page]')
+    if (pageEl === null) {
+      if (hover.current.key !== null) clearCitation()
+      return
+    }
+    const { clientX, clientY } = event
+    const token = ++hover.current.token
+    void citationAt(clientX, clientY, pageEl).then((found) => {
+      if (token !== hover.current.token) return
+      if (found === null) {
+        if (hover.current.key !== null) {
+          clearTimeout(hover.current.timer)
+          hover.current.key = null
+          setCitation(null)
+        }
+        return
+      }
+      if (found.key === hover.current.key) return
+      clearTimeout(hover.current.timer)
+      hover.current.key = found.key
+      setCitation(null)
+      hover.current.timer = setTimeout(() => {
+        void found.load().then((preview) => {
+          if (hover.current.key === found.key) setCitation(preview)
+        })
+      }, 220)
+    })
+  }
+
+  useEffect(() => () => clearTimeout(hover.current.timer), [])
 
   useEffect(() => {
     const el = scroller.current
@@ -99,6 +184,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
   }))
 
   const handleMouseDown = (event: React.MouseEvent): void => {
+    clearCitation()
     if (event.button !== 0 || event.detail > 1 || event.shiftKey) return
     const caret = textCaretAt(event.clientX, event.clientY)
     if (caret === null) return
@@ -133,6 +219,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
   }
 
   const handleScroll = (): void => {
+    if (hover.current.key !== null) clearCitation()
     const el = scroller.current
     if (el === null) return
     const progress = el.scrollHeight <= el.clientHeight ? 1 : el.scrollTop / (el.scrollHeight - el.clientHeight)
@@ -145,7 +232,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
   }
 
   return (
-    <div ref={scroller} onMouseDown={handleMouseDown} onMouseUp={handleMouseUp} onScroll={handleScroll} className="scroll-thin h-full overflow-auto bg-muted/60 [scrollbar-gutter:stable] dark:bg-app" data-testid="pdf-scroller">
+    <div ref={scroller} onMouseDown={handleMouseDown} onMouseUp={handleMouseUp} onMouseMove={handleMouseMove} onMouseLeave={clearCitation} onScroll={handleScroll} className="scroll-thin h-full overflow-auto bg-muted/60 [scrollbar-gutter:stable] dark:bg-app" data-testid="pdf-scroller">
       <div className="flex flex-col items-center gap-5 px-8 py-6">
         {containerWidth > 0 && sizes.map((size, i) => (
           <PdfPage
@@ -159,6 +246,7 @@ export const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer({
           />
         ))}
       </div>
+      {citation !== null && <CitationCard preview={citation} />}
     </div>
   )
 })
