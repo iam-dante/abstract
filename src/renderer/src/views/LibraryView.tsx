@@ -26,6 +26,7 @@ import type { Library, Paper, Project } from '@shared/schema'
 import { ProjectGlyph } from '@/lib/projectIcons'
 import { ContextMenu, type MenuAnchor, type MenuItem } from '@/components/Menu'
 import { IconPicker } from '@/components/IconPicker'
+import { AddCoverButton, ProjectCover } from '@/components/ProjectCover'
 import { PAPER_DRAG_TYPE } from '@/components/Sidebar'
 import { SWATCH_HEX } from '@/lib/colors'
 import { pdfThumbnail } from '@/lib/pdf'
@@ -128,7 +129,8 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
       </TopBar>
 
       <div className="scroll-thin flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-[1080px] px-12 pt-10 pb-20">
+        {project !== undefined && project.cover !== null && <ProjectCover project={{ ...project, cover: project.cover }} />}
+        <div className={clsx('mx-auto max-w-[1080px] px-12 pb-20', project?.cover != null ? 'pt-0' : 'pt-10')}>
           {project !== undefined ? (
             <ProjectHeading project={project} />
           ) : (
@@ -300,8 +302,14 @@ function ProjectHeading({ project }: { project: Project }): ReactNode {
     else if (trimmed !== project.name) updateProject(project.id, { name: trimmed })
   }
 
+  const covered = project.cover !== null
   return (
-    <>
+    <div className="group/heading">
+      {!covered && (
+        <div className="-mt-7 mb-1 flex h-7 items-center">
+          <AddCoverButton project={project} />
+        </div>
+      )}
       <button
         type="button"
         aria-label="Change project icon"
@@ -310,8 +318,11 @@ function ProjectHeading({ project }: { project: Project }): ReactNode {
           const box = e.currentTarget.getBoundingClientRect()
           setPicker({ x: box.left, y: box.bottom + 6 })
         }}
-        style={{ backgroundColor: `color-mix(in srgb, ${SWATCH_HEX[project.color]} 11%, var(--surface))` }}
-        className="press mb-5 flex h-12 w-12 items-center justify-center rounded-xl shadow-[inset_0_0_0_1px_var(--ring)] transition-[box-shadow,transform] hover:shadow-[inset_0_0_0_1px_var(--ring),0_0_0_3px_color-mix(in_srgb,var(--accent)_25%,transparent)]"
+        style={{
+          backgroundColor: `color-mix(in srgb, ${SWATCH_HEX[project.color]} 11%, var(--surface))`,
+          ...(covered ? { marginTop: -30, boxShadow: '0 0 0 4px var(--app), inset 0 0 0 1px var(--ring)' } : null)
+        }}
+        className="press relative mb-5 flex h-12 w-12 items-center justify-center rounded-xl shadow-[inset_0_0_0_1px_var(--ring)] transition-[box-shadow,transform] hover:shadow-[inset_0_0_0_1px_var(--ring),0_0_0_3px_color-mix(in_srgb,var(--accent)_25%,transparent)]"
       >
         <ProjectGlyph icon={project.icon} color={project.color} size={26} />
       </button>
@@ -339,7 +350,7 @@ function ProjectHeading({ project }: { project: Project }): ReactNode {
         className="-ml-1.5 mt-1.5 w-full rounded-md bg-transparent px-1.5 text-[14px] leading-[22px] text-fg-muted outline-none transition-colors placeholder:text-fg-subtle hover:bg-hover/60 focus:bg-hover/60"
       />
       {picker !== null && <IconPicker project={project} anchor={picker} onClose={() => setPicker(null)} />}
-    </>
+    </div>
   )
 }
 

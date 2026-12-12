@@ -16,7 +16,8 @@
     "screens": "electron-vite build && SCREENS=1 playwright test e2e/screens.spec.ts",
     "package": "electron-vite build && electron-builder --dir",
     "dist": "electron-vite build && electron-builder",
-    "install:mac": "electron-vite build && electron-builder --mac dir && rm -rf /Applications/Abstract.app && cp -R \"dist/mac-$(uname -m | sed s/x86_64/x64/)/Abstract.app\" /Applications/"
+    "install:mac": "electron-vite build && electron-builder --mac dir && rm -rf /Applications/Abstract.app && cp -R \"dist/mac-$(uname -m | sed s/x86_64/x64/)/Abstract.app\" /Applications/",
+    "covers": "node scripts/fetch-covers.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",
