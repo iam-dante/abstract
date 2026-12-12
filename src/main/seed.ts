@@ -97,8 +97,8 @@ const PAPERS: SeedPaper[] = [
   { key: 'elhage2021mathematical', title: 'A Mathematical Framework for Transformer Circuits', authors: ['Nelson Elhage', 'Neel Nanda', 'Catherine Olsson'], venue: 'Transformer Circuits Thread 2021', year: 2021, status: 'unread', progress: 0, projects: ['interp'], tags: ['transformers'] }
 ]
 
-const PROJECTS: Array<{ key: string } & Omit<Project, 'id' | 'icon' | 'trashedAt'> & Partial<Pick<Project, 'icon'>>> = [
-  { key: 'sparse', name: 'Sparse Attention Thesis', description: 'Efficient attention mechanisms for long-document understanding — literature for chapters 2 & 3.', color: 'blue', icon: 'book' },
+const PROJECTS: Array<{ key: string } & Omit<Project, 'id' | 'icon' | 'cover' | 'trashedAt'> & Partial<Pick<Project, 'icon' | 'cover'>>> = [
+  { key: 'sparse', name: 'Sparse Attention Thesis', description: 'Efficient attention mechanisms for long-document understanding — literature for chapters 2 & 3.', color: 'blue', icon: 'book', cover: { id: 'el-greco-assumption', y: 42 } },
   { key: 'rlhf', name: 'RLHF Reading Group', description: 'Weekly reading group on preference learning and alignment.', color: 'orange' },
   { key: 'diffusion', name: 'Diffusion Models', description: 'Score-based and denoising generative models.', color: 'purple' },
   { key: 'interp', name: 'Mechanistic Interp', description: 'Circuits, features and superposition.', color: 'green' },
@@ -303,7 +303,7 @@ async function createStarterLibrary(papersDir: string): Promise<Library> {
   return {
     version: 1,
     projects: [
-      { id: projectId, name: 'Example project', description: 'A sample to show how Abstract works. Move it to the trash when you are ready.', color: 'gray', icon: 'book', trashedAt: null }
+      { id: projectId, name: 'Example project', description: 'A sample to show how Abstract works. Move it to the trash when you are ready.', color: 'gray', icon: 'book', cover: null, trashedAt: null }
     ],
     tags: [],
     papers: [
@@ -433,7 +433,7 @@ export async function createSeedLibrary(papersDir: string, kind: SeedKind = 'sta
 
   return {
     version: 1,
-    projects: PROJECTS.map(({ key, icon, ...rest }) => ({ ...rest, icon: icon ?? 'folder', trashedAt: null, id: lookup(projectIds, key) })),
+    projects: PROJECTS.map(({ key, icon, cover, ...rest }) => ({ ...rest, icon: icon ?? 'folder', cover: cover ?? null, trashedAt: null, id: lookup(projectIds, key) })),
     tags: TAGS.map(({ key, ...rest }) => ({ ...rest, id: lookup(tagIds, key) })),
     papers,
     highlights,

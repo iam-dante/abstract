@@ -73,7 +73,7 @@ type Actions = {
   deletePaperForever: (id: PaperId) => void
   emptyTrash: () => void
   movePaperToProject: (paperId: PaperId, projectId: ProjectId) => void
-  updateProject: (id: ProjectId, patch: Partial<Pick<Project, 'name' | 'description' | 'color' | 'icon'>>) => void
+  updateProject: (id: ProjectId, patch: Partial<Pick<Project, 'name' | 'description' | 'color' | 'icon' | 'cover'>>) => void
   reorderProject: (movingId: ProjectId, beforeId: ProjectId) => void
   trashProject: (id: ProjectId) => void
   restoreProject: (id: ProjectId) => void
@@ -401,7 +401,7 @@ export const useStore = create<Store>()((set, get) => {
 
     addProject(name, color) {
       const id = newProjectId()
-      mutate((lib) => ({ ...lib, projects: [...lib.projects, { id, name, color, description: '', icon: 'folder', trashedAt: null }] }))
+      mutate((lib) => ({ ...lib, projects: [...lib.projects, { id, name, color, description: '', icon: 'folder', cover: null, trashedAt: null }] }))
       return id
     },
 

@@ -35,6 +35,8 @@ export const Project = z.object({
   description: z.string(),
   color: Swatch,
   icon: ProjectIcon.default('folder'),
+  /** A painting across the top of the project page: its id in the cover gallery and how far down (0 to 100) the crop sits. */
+  cover: z.object({ id: z.string(), y: z.number().min(0).max(100) }).nullable().default(null),
   trashedAt: z.number().nullable().default(null)
 })
 export type Project = z.infer<typeof Project>
