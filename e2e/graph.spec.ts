@@ -51,6 +51,29 @@ test('the graph finds shared ideas and follows one across papers and writing', a
   await expect(panel.getByRole('button', { name: /^FlashAttention/ }).first()).toBeVisible()
   await expect(panel.getByRole('button', { name: /^Transformers/ })).toHaveCount(0)
 
+  // Across all projects, the panel shows where projects meet, and an idea shows its projects.
+  await panel.getByRole('textbox', { name: 'Find an idea or paper' }).fill('')
+  await expect(panel.getByText('Where projects meet')).toBeVisible()
+  await page.locator('[data-idea="Methods"]').click()
+  await expect(panel.getByText('Crosses these projects')).toBeVisible()
+  // A project chip opens that project's own graph on the same idea.
+  await panel.getByRole('button', { name: /^Sparse Attention Thesis/ }).click()
+  await expect(page.getByRole('tab', { name: /Sparse Attention Thesis/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(panel.getByRole('heading', { name: 'Methods' })).toBeVisible()
+  await panel.getByRole('button', { name: 'Close' }).click()
+  await expect(panel.getByText('The ideas inside this project only')).toBeVisible()
+  // A project with a single paper explains what it needs.
+  await page.getByRole('tab', { name: /RLHF Reading Group/ }).click()
+  await expect(page.getByText('RLHF Reading Group needs one more source')).toBeVisible()
+  await page.getByRole('button', { name: 'See all projects' }).click()
+  await expect(page.getByRole('tab', { name: /All projects/ })).toHaveAttribute('aria-selected', 'true')
+
+  // The project page links to its graph.
+  await page.getByRole('button', { name: /^Sparse Attention Thesis/ }).first().click()
+  await page.getByRole('button', { name: 'Idea graph' }).click()
+  await expect(page.getByRole('tab', { name: /Sparse Attention Thesis/ })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: /All projects/ }).click()
+
   // A source in the panel opens the paper.
   await panel.getByRole('textbox', { name: 'Find an idea or paper' }).fill('')
   await page.locator('[data-idea="Transformers"]').click()

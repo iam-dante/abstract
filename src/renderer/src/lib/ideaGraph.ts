@@ -1,11 +1,11 @@
-import type { Library } from '@shared/schema'
+import type { Library, ProjectId } from '@shared/schema'
 import { findIdeas, latexProse, type Idea, type IdeaMap, type Source } from './ideas'
 
 /** Turns the library into sources for `findIdeas`. `pages` holds the first pages' text of each PDF. */
-export function librarySources(library: Library, pages: ReadonlyMap<string, string>): Source[] {
+export function librarySources(library: Library, pages: ReadonlyMap<string, string>, project: ProjectId | null = null): Source[] {
   const tagName = new Map(library.tags.map((t) => [t.id as string, t.name]))
   const papers: Source[] = library.papers
-    .filter((p) => p.trashedAt === null)
+    .filter((p) => p.trashedAt === null && (project === null || p.projectIds.includes(project)))
     .map((p) => {
       const highlights = library.highlights.filter((h) => h.paperId === p.id)
       return {
@@ -25,7 +25,7 @@ export function librarySources(library: Library, pages: ReadonlyMap<string, stri
       }
     })
   const drafts: Source[] = library.drafts
-    .filter((d) => d.trashedAt === null)
+    .filter((d) => d.trashedAt === null && (project === null || d.projectId === project))
     .map((d) => ({
       id: d.id,
       kind: 'draft',
@@ -102,15 +102,82 @@ export function ideaGroups(map: IdeaMap): Map<string, number> {
   return new Map([...label.entries()].map(([key, l]) => [key, order.indexOf(l)]))
 }
 
+/** A source with no project counts under this key. */
+export const UNFILED = ''
+
+export interface ProjectShare {
+  projectId: string
+  /** Sources in that project where the idea appears. */
+  count: number
+}
+
+/** Two projects and the ideas they have in common, most shared first. */
+export interface ProjectMeeting {
+  a: string
+  b: string
+  ideas: string[]
+}
+
 export interface IdeaGraph extends IdeaMap {
+  /** The project this graph covers, or null for the whole library. */
+  project: ProjectId | null
   sources: Source[]
   sourceLinks: SourceLink[]
   groups: Map<string, number>
   ideaByKey: Map<string, Idea>
+  /** The projects of each source; drafts have at most one. */
+  projectsOf: Map<string, string[]>
+  /** Which projects each idea turns up in, largest share first. */
+  shares: Map<string, ProjectShare[]>
+  meetings: ProjectMeeting[]
 }
 
-export function buildIdeaGraph(library: Library, pages: ReadonlyMap<string, string>): IdeaGraph {
-  const sources = librarySources(library, pages)
+/** Where the projects of a library meet: pairs of projects and the ideas found in both. */
+export function projectMeetings(ideas: Idea[], shares: Map<string, ProjectShare[]>): ProjectMeeting[] {
+  const pairs = new Map<string, { a: string; b: string; ideas: Array<{ key: string; weight: number }> }>()
+  for (const idea of ideas) {
+    const here = (shares.get(idea.key) ?? []).filter((s) => s.projectId !== UNFILED)
+    for (let i = 0; i < here.length; i++) {
+      for (let j = i + 1; j < here.length; j++) {
+        const [a, b] = [here[i]!, here[j]!].sort((x, y) => x.projectId.localeCompare(y.projectId))
+        const id = `${a!.projectId}|${b!.projectId}`
+        const pair = pairs.get(id) ?? { a: a!.projectId, b: b!.projectId, ideas: [] }
+        pair.ideas.push({ key: idea.key, weight: Math.min(a!.count, b!.count) })
+        pairs.set(id, pair)
+      }
+    }
+  }
+  return [...pairs.values()]
+    .map((p) => ({ a: p.a, b: p.b, ideas: p.ideas.sort((x, y) => y.weight - x.weight).map((x) => x.key) }))
+    .sort((x, y) => y.ideas.length - x.ideas.length || x.a.localeCompare(y.a))
+}
+
+export function buildIdeaGraph(library: Library, pages: ReadonlyMap<string, string>, project: ProjectId | null = null): IdeaGraph {
+  const sources = librarySources(library, pages, project)
   const map = findIdeas(sources)
-  return { ...map, sources, sourceLinks: sourceLinks(library), groups: ideaGroups(map), ideaByKey: new Map(map.ideas.map((i) => [i.key, i])) }
+  const ids = new Set(sources.map((s) => s.id))
+  const liveProjects = new Set(library.projects.filter((p) => p.trashedAt === null).map((p) => p.id as string))
+  const projectsOf = new Map<string, string[]>()
+  for (const p of library.papers) if (ids.has(p.id)) projectsOf.set(p.id, p.projectIds.filter((id) => liveProjects.has(id)))
+  for (const d of library.drafts) if (ids.has(d.id)) projectsOf.set(d.id, d.projectId !== null && liveProjects.has(d.projectId) ? [d.projectId] : [])
+  const shares = new Map<string, ProjectShare[]>()
+  for (const idea of map.ideas) {
+    const count = new Map<string, number>()
+    for (const s of idea.sources) {
+      const list = projectsOf.get(s.sourceId) ?? []
+      for (const id of list.length === 0 ? [UNFILED] : list) count.set(id, (count.get(id) ?? 0) + 1)
+    }
+    shares.set(idea.key, [...count.entries()].map(([projectId, n]) => ({ projectId, count: n })).sort((a, b) => b.count - a.count || a.projectId.localeCompare(b.projectId)))
+  }
+  return {
+    ...map,
+    project,
+    sources,
+    sourceLinks: sourceLinks(library).filter((l) => ids.has(l.a) && ids.has(l.b)),
+    groups: ideaGroups(map),
+    ideaByKey: new Map(map.ideas.map((i) => [i.key, i])),
+    projectsOf,
+    shares,
+    meetings: project === null ? projectMeetings(map.ideas, shares) : []
+  }
 }

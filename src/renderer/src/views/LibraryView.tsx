@@ -15,6 +15,7 @@ import {
   ListFilter,
   MessageSquare,
   MoreHorizontal,
+  Network,
   Plus,
   Search,
   Star,
@@ -145,6 +146,15 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
             <span className="flex items-center gap-1.5"><Highlighter size={13} />{highlights.length} highlights</span>
             <span className="flex items-center gap-1.5"><MessageSquare size={13} />{notes} notes</span>
             <span className="flex items-center gap-1.5"><Link2 size={13} />{links} links</span>
+            {project !== undefined && (
+              <button
+                type="button"
+                onClick={() => useStore.getState().navigate({ kind: 'graph', projectId: project.id })}
+                className="ml-auto flex items-center gap-1.5 rounded-md px-2 py-1 text-[12px] font-medium text-fg-muted hairline transition-colors hover:bg-hover hover:text-fg"
+              >
+                <Network size={13} /> Idea graph
+              </button>
+            )}
           </div>
 
           <div className="mt-8 flex items-center justify-between border-b border-line pb-2.5">

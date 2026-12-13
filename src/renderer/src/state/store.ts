@@ -27,7 +27,8 @@ export type Route =
   | { kind: 'draft'; draftId: DraftId }
   | { kind: 'newDraft' }
   | { kind: 'highlights' }
-  | { kind: 'graph' }
+  /** The idea graph of one project, or of the whole library when projectId is null. `idea` opens with that idea selected. */
+  | { kind: 'graph'; projectId?: ProjectId | null; idea?: string }
   | { kind: 'trash' }
 
 export type Dialog =

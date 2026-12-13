@@ -95,7 +95,7 @@ function Route(): ReactNode {
     case 'highlights':
       return <HighlightsView />
     case 'graph':
-      return <GraphView />
+      return <GraphView projectId={route.projectId ?? null} idea={route.idea ?? null} />
     case 'trash':
       return <TrashView />
     default: {
