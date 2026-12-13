@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { AiSettings, DEFAULT_AI_SETTINGS } from './ai'
 
 export const PaperId = z.string().min(1).brand<'PaperId'>()
 export const ProjectId = z.string().min(1).brand<'ProjectId'>()
@@ -116,6 +117,8 @@ export const Settings = z.object({
   readerPanelWidth: z.number().min(280).max(900).default(440),
   onboarded: z.boolean().default(false),
   highlightLabels: z.record(HighlightColor, z.string()),
+  /** Which AI answers questions in the reader. The API key itself is never stored here. */
+  ai: AiSettings.default(DEFAULT_AI_SETTINGS),
   storage: z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('local') }),
     z.object({ kind: z.literal('drive'), account: z.string(), folder: z.string() })

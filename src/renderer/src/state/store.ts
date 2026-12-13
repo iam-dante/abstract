@@ -42,7 +42,7 @@ export type Dialog =
   | { kind: 'citeInDraft'; text: string; citeKey: string }
   | { kind: 'confirm'; title: string; body: string; confirmLabel: string; onConfirm: () => void }
 
-export type SettingsSection = 'appearance' | 'reading' | 'highlights' | 'storage' | 'shortcuts' | 'import'
+export type SettingsSection = 'appearance' | 'reading' | 'highlights' | 'ai' | 'storage' | 'shortcuts' | 'import'
 
 type Toast = { id: number; text: string }
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { ChevronLeft, Copy, Folder, Link2, Minus, Moon, PanelRight, Plus, Quote, StickyNote, Sun, Trash2, FileWarning, Upload } from 'lucide-react'
+import { ChevronLeft, Copy, Sparkles, Folder, Link2, Minus, Moon, PanelRight, Plus, Quote, StickyNote, Sun, Trash2, FileWarning, Upload } from 'lucide-react'
 import { clsx } from 'clsx'
 import { tidyNote } from '@/lib/notes'
 import { cleanQuote } from '@shared/library'
@@ -10,7 +10,9 @@ import { HIGHLIGHT_HEX } from '@/lib/colors'
 import { loadPdf } from '@/lib/pdf'
 import { useLibrary, useStore } from '@/state/store'
 import { PdfViewer, type PdfSelection, type PdfViewerHandle } from '@/components/PdfViewer'
-import { NotesPanel } from '@/components/NotesPanel'
+import { NotesPanel, type PanelTab } from '@/components/NotesPanel'
+import { extractPaperText } from '@/lib/paperChat'
+import { useChat } from '@/state/chat'
 import { LabelPicker } from '@/components/LabelPicker'
 import { PanelResizer } from '@/components/PanelResizer'
 import { TopBar } from '@/components/TopBar'
@@ -45,6 +47,8 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
   const [popover, setPopover] = useState<Popover>(null)
   const [active, setActive] = useState<HighlightId | null>(focus)
   const [noteFor, setNoteFor] = useState<HighlightId | null>(null)
+  const [panelTab, setPanelTab] = useState<PanelTab>('notes')
+  const [askFocus, setAskFocus] = useState(0)
   const viewer = useRef<PdfViewerHandle>(null)
   const updateSettings = useStore((s) => s.updateSettings)
   const paperTheme = library.settings.paperTheme
@@ -68,6 +72,20 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
     }
   }, [paper.pdfFile])
 
+  // Read the paper's text in the background, so the first question does not wait for it.
+  useEffect(() => {
+    if (doc === null || paper.pdfFile === null) return
+    const pdfFile = paper.pdfFile
+    const timer = setTimeout(() => void extractPaperText(doc, pdfFile).catch(() => undefined), 1200)
+    return () => clearTimeout(timer)
+  }, [doc, paper.pdfFile])
+
+  const openAsk = (): void => {
+    setPanelOpen(true)
+    setPanelTab('ask')
+    setAskFocus((n) => n + 1)
+  }
+
   const scrolledTo = useRef<HighlightId | null>(null)
   useEffect(() => {
     if (doc === null || focus === null || scrolledTo.current === focus) return
@@ -89,6 +107,9 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
       } else if (mod && e.key === '0') {
         e.preventDefault()
         setZoom('fit')
+      } else if (mod && e.key.toLowerCase() === 'j') {
+        e.preventDefault()
+        openAsk()
       } else if (mod && e.key === '\\') {
         e.preventDefault()
         setPanelOpen((o) => !o)
@@ -128,6 +149,14 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
     openDialog({ kind: 'citeInDraft', text: popover.selection.text, citeKey: paper.citeKey })
     window.getSelection()?.removeAllRanges()
     setPopover(null)
+  }
+
+  const askSelection = (): void => {
+    if (popover?.kind !== 'selection') return
+    useChat.getState().setQuote(paper.id, { text: cleanQuote(popover.selection.text), page: popover.selection.page })
+    window.getSelection()?.removeAllRanges()
+    setPopover(null)
+    openAsk()
   }
 
   const attachPdf = async (): Promise<void> => {
@@ -183,6 +212,9 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
                 <Moon size={13} />
               </IconButton>
             </div>
+            <IconButton label="Ask AI about this paper" title={`Ask AI (${window.abstractApp.platform === 'darwin' ? '⌘' : 'Ctrl+'}J)`} onClick={() => (panelOpen && panelTab === 'ask' ? setPanelOpen(false) : openAsk())} className={panelOpen && panelTab === 'ask' ? 'text-accent' : ''}>
+              <Sparkles size={15} />
+            </IconButton>
             <IconButton label="Toggle notes panel" onClick={() => setPanelOpen((o) => !o)} className={panelOpen ? 'text-accent' : ''}>
               <PanelRight size={15} />
             </IconButton>
@@ -240,6 +272,7 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
                 if (id !== null) openDialog({ kind: 'linkPaper', highlightId: id })
               }}
               onCite={citeSelection}
+              onAsk={askSelection}
               onCopy={() => {
                 void navigator.clipboard.writeText(popover.selection.text)
                 notify('Copied')
@@ -266,6 +299,9 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
           }}
           onJumpToPage={(p) => viewer.current?.scrollToPage(p)}
           doc={doc}
+          tab={panelTab}
+          onTabChange={setPanelTab}
+          askFocus={askFocus}
         />
       )}
     </div>
@@ -283,6 +319,7 @@ function SelectionToolbar({
   onNote,
   onLink,
   onCite,
+  onAsk,
   onCopy
 }: {
   anchor: { x: number; y: number }
@@ -290,10 +327,11 @@ function SelectionToolbar({
   onNote: () => void
   onLink: () => void
   onCite: () => void
+  onAsk: () => void
   onCopy: () => void
 }): ReactNode {
   return (
-    <div style={placeAbove(anchor, 470)} className="pop-in z-30 flex h-9 items-center gap-0.5 rounded-xl bg-surface px-1.5 shadow-xl" onMouseDown={(e) => e.preventDefault()} data-testid="selection-toolbar">
+    <div style={placeAbove(anchor, 600)} className="pop-in z-30 flex h-9 items-center gap-0.5 rounded-xl bg-surface px-1.5 shadow-xl" onMouseDown={(e) => e.preventDefault()} data-testid="selection-toolbar">
       {HIGHLIGHT_COLORS.map((c, i) => (
         <button key={c} type="button" aria-label={`Highlight ${c}`} title={`Highlight ${c} (${i + 1})`} onClick={() => onColor(c)} className="flex h-7 w-6 items-center justify-center rounded hover:bg-hover">
           <span className="h-3.5 w-3.5 rounded-full ring-1 ring-black/10" style={{ backgroundColor: HIGHLIGHT_HEX[c] }} />
@@ -304,6 +342,10 @@ function SelectionToolbar({
       <ToolbarButton icon={<Link2 size={13} />} label="Link to paper" onClick={onLink} />
       <ToolbarButton icon={<Quote size={13} />} label="Cite in draft" onClick={onCite} />
       <span className="mx-1 h-4 w-px bg-line" />
+      <button type="button" onClick={onAsk} className="flex h-7 items-center gap-1.5 rounded px-2 text-[12px] font-medium whitespace-nowrap text-accent hover:bg-accent-soft" data-testid="ask-selection">
+        <Sparkles size={13} />
+        Ask AI
+      </button>
       <IconButton label="Copy" onClick={onCopy}>
         <Copy size={13} />
       </IconButton>

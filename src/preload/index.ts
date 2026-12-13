@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { Channel, type AbstractApi } from '../shared/ipc'
+import type { ChatDelta } from '../shared/ai'
 
 const api: AbstractApi = {
   loadLibrary: () => ipcRenderer.invoke(Channel.loadLibrary),
@@ -30,6 +31,16 @@ const api: AbstractApi = {
   backupRestore: (path) => ipcRenderer.invoke(Channel.backupRestore, path),
   restoredOnStart: () => ipcRenderer.invoke(Channel.restoredOnStart),
   openReference: (reference) => ipcRenderer.invoke(Channel.openReference, reference),
+  aiKeys: () => ipcRenderer.invoke(Channel.aiKeys),
+  aiSetKey: (provider, key, baseUrl) => ipcRenderer.invoke(Channel.aiSetKey, { provider, key, baseUrl }),
+  aiModels: (request) => ipcRenderer.invoke(Channel.aiModels, request),
+  aiChat: (request) => ipcRenderer.invoke(Channel.aiChat, request),
+  aiCancel: (id) => ipcRenderer.invoke(Channel.aiCancel, id),
+  onAiDelta: (listener) => {
+    const handler = (_event: Electron.IpcRendererEvent, delta: ChatDelta): void => listener(delta)
+    ipcRenderer.on(Channel.aiDelta, handler)
+    return () => ipcRenderer.removeListener(Channel.aiDelta, handler)
+  },
   platform: process.platform
 }
 

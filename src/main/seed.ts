@@ -251,6 +251,7 @@ const SETTINGS: Library['settings'] = {
   readerPanelWidth: 440,
   onboarded: false,
   highlightLabels: { yellow: 'Key claim', green: 'Evidence', blue: 'Method', pink: 'Question', purple: 'To cite' },
+  ai: { provider: 'anthropic', models: {}, baseUrls: {}, context: 'standard' },
   storage: { kind: 'local' }
 }
 

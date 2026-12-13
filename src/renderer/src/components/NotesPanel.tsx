@@ -1,17 +1,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { clsx } from 'clsx'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
-import { ArrowUpRight, BookMarked, CircleDot, Folder, Hash, Link2, Plus, Quote, X } from 'lucide-react'
+import { ArrowUpRight, Sparkles, BookMarked, CircleDot, Folder, Hash, Link2, Plus, Quote, X } from 'lucide-react'
 import { backlinksTo, formatAuthors } from '@shared/library'
 import { ReadingStatus, SWATCHES, type Highlight, type Paper, type PaperId, type Tag } from '@shared/schema'
 import { HIGHLIGHT_HEX, chipStyle } from '@/lib/colors'
 import { parseNotes, tidyNote } from '@/lib/notes'
 import { useLibrary, useStore } from '@/state/store'
 import { LabelPicker } from './LabelPicker'
+import { ChatPanel } from './ChatPanel'
 import { TopBar } from '@/components/TopBar'
 import { IconButton, NeutralChip } from './ui'
 
-type Tab = 'notes' | 'highlights' | 'links' | 'outline'
+export type PanelTab = 'notes' | 'highlights' | 'links' | 'outline' | 'ask'
+type Tab = PanelTab
 
 type Props = {
   width: number
@@ -24,15 +26,21 @@ type Props = {
   onSelectHighlight: (h: Highlight) => void
   onJumpToPage: (page: number) => void
   doc: PDFDocumentProxy | null
+  /** The open tab, owned by the reader so ⌘J and "Ask AI" can switch to the assistant. */
+  tab: PanelTab
+  onTabChange: (tab: PanelTab) => void
+  /** Bumped to focus the assistant's question box. */
+  askFocus: number
 }
 
 const STATUS_LABEL: Record<Paper['status'], string> = { unread: 'Unread', reading: 'Reading', finished: 'Finished' }
 
-export function NotesPanel({ width, paper, highlights, active, noteFor = null, onNoteDone, onSelectHighlight, onJumpToPage, doc }: Props): ReactNode {
+export function NotesPanel({ width, paper, highlights, active, noteFor = null, onNoteDone, onSelectHighlight, onJumpToPage, doc, tab, onTabChange: setTab, askFocus }: Props): ReactNode {
   const library = useLibrary()
-  const [tab, setTab] = useState<Tab>('notes')
   useEffect(() => {
-    if (noteFor !== null) setTab((t) => (t === 'highlights' ? t : 'notes'))
+    if (noteFor !== null && tab !== 'highlights') setTab('notes')
+    // Only a new note should switch tabs, not every tab change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [noteFor])
   const [peek, setPeek] = useState<{ paperId: PaperId; top: number } | null>(null)
   const linkCount = highlights.reduce((n, h) => n + h.links.length, 0) + backlinksTo(library, paper.id).length
@@ -41,27 +49,33 @@ export function NotesPanel({ width, paper, highlights, active, noteFor = null, o
     { id: 'notes', label: 'Notes' },
     { id: 'highlights', label: 'Highlights', count: highlights.length },
     { id: 'links', label: 'Links', count: linkCount },
-    { id: 'outline', label: 'Outline' }
+    { id: 'outline', label: 'Outline' },
+    { id: 'ask', label: 'Ask AI' }
   ]
 
   const openPeek = (paperId: PaperId, el: HTMLElement): void => setPeek({ paperId, top: el.getBoundingClientRect().bottom + 6 })
 
   return (
-    <aside className="relative flex h-full shrink-0 flex-col bg-app" style={{ width }} data-testid="notes-panel">
-      <TopBar className="gap-1 px-3">
+    <aside className="@container relative flex h-full shrink-0 flex-col bg-app" style={{ width }} data-testid="notes-panel">
+      <TopBar className="no-scrollbar gap-1 overflow-x-auto px-3">
         {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
             onClick={() => setTab(t.id)}
-            className={clsx('no-drag flex h-7 items-center gap-1 rounded-lg px-2.5 text-[12px] transition-[background-color,color,box-shadow]', tab === t.id ? 'bg-surface font-medium text-fg shadow-xs' : 'text-fg-muted hover:bg-hover hover:text-fg')}
+            aria-label={t.id === 'ask' ? 'Ask AI' : undefined}
+            title={t.id === 'ask' ? 'Ask AI (⌘J)' : undefined}
+            className={clsx('no-drag flex h-7 shrink-0 items-center gap-1 rounded-lg px-2 text-[12px] @[380px]:px-2.5 whitespace-nowrap transition-[background-color,color,box-shadow]', t.id === 'ask' && 'ml-auto', tab === t.id ? 'bg-surface font-medium text-fg shadow-xs' : 'text-fg-muted hover:bg-hover hover:text-fg')}
           >
-            {t.label}
-            {t.count !== undefined && <span className="text-[11px] text-fg-subtle">{t.count}</span>}
+            {t.id === 'ask' && <Sparkles size={12} className={tab === 'ask' ? 'text-accent' : ''} />}
+            {/* In a narrow panel the assistant tab shrinks to its icon and counts hide, so every tab fits. */}
+            <span className={t.id === 'ask' ? 'hidden @[420px]:inline' : undefined}>{t.label}</span>
+            {t.count !== undefined && <span className="hidden text-[11px] text-fg-subtle @[380px]:inline">{t.count}</span>}
           </button>
         ))}
       </TopBar>
-      <div className="scroll-thin flex-1 overflow-y-auto px-6 pt-5 pb-10">
+      {tab === 'ask' && <ChatPanel paper={paper} doc={doc} onJumpToPage={onJumpToPage} focusToken={askFocus} />}
+      <div className={clsx('scroll-thin flex-1 overflow-y-auto px-6 pt-5 pb-10', tab === 'ask' && 'hidden')}>
         {tab === 'notes' && <NotesTab paper={paper} highlights={highlights} active={active} noteFor={noteFor} onNoteDone={onNoteDone} onSelectHighlight={onSelectHighlight} onPeek={openPeek} />}
         {tab === 'highlights' && <HighlightsTab highlights={highlights} active={active} onSelectHighlight={onSelectHighlight} onPeek={openPeek} />}
         {tab === 'links' && <LinksTab paper={paper} highlights={highlights} onPeek={openPeek} onSelectHighlight={onSelectHighlight} />}
