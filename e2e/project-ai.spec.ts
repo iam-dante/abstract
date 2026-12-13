@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { _electron as electron, expect, test, type ElectronApplication, type Page } from '@playwright/test'
@@ -24,13 +24,13 @@ function reply(sent: Sent): string[] {
   const question = sent.messages.at(-1)?.content ?? ''
   if (question.startsWith('Fill one row')) {
     const keys = [...question.matchAll(/^(c\d+)\. /gm)].map((m) => m[1] as string)
-    const row = Object.fromEntries(keys.map((k, i) => [k, i === 3 ? { answer: 'Not reported', pages: [] } : { answer: `Answer ${k}`, pages: [1] }]))
+    const row = Object.fromEntries(keys.map((k, i) => [k, i === 3 ? { answer: 'Not reported', pages: [] } : { answer: `Answer ${k}`, pages: [i === 0 ? 2 : 1] }]))
     return ['Here is the row:\n```json\n', JSON.stringify(row), '\n```']
   }
   // Cite the source that holds the Transformer paper, wherever it falls in the project order.
   const source = system.split('<source id="').find((chunk) => chunk.includes('Attention Is All You Need'))
   const id = source?.slice(0, source.indexOf('"')) ?? 'S1'
-  return ['The Transformer drops recurrence ', `[${id}, p. 1].`, ' Other papers make attention sparse.']
+  return ['The Transformer drops recurrence ', `[${id}, p. 2].`, ' Other papers make attention sparse.']
 }
 
 test.beforeAll(async () => {
@@ -97,7 +97,7 @@ test('asks across the project and opens the cited paper at its page', async () =
   const answer = chat.getByTestId('chat-answer')
   await expect(answer).toContainText('Other papers make attention sparse.')
   const chip = answer.getByTestId('source-cite')
-  await expect(chip).toHaveText(/^Vaswani 2017 · p. 1$/)
+  await expect(chip).toHaveText(/^Vaswani 2017 · p.\u20092$/)
 
   const system = requests.at(-1)?.messages[0]?.content ?? ''
   expect(system).toContain('<project name="Sparse Attention Thesis">')
@@ -105,8 +105,9 @@ test('asks across the project and opens the cited paper at its page', async () =
   expect(system.match(/<source id="S\d+"/g)?.length ?? 0).toBeGreaterThan(1)
 
   await chip.click()
-  await expect(page.locator('[data-page="1"]')).toBeVisible()
   await expect(page.getByTestId('notes-panel')).toContainText('Attention Is All You Need')
+  // The reader lands on the cited page, not the first one.
+  await expect(page.getByText('2 / 2', { exact: true })).toBeVisible()
 })
 
 test('coming back keeps the conversation and the tab', async () => {
@@ -146,6 +147,15 @@ test('fills a comparison table and saves it with the library', async () => {
   await expect(table.getByTestId('compare-cell').first()).toContainText('Self-attention only')
   await expect(table.getByTestId('compare-cell').first()).toContainText('edited')
 
+  // Filling the column again keeps the correction and does not ask for that cell again.
+  const before = requests.length
+  await table.locator('thead th', { hasText: 'Method' }).hover()
+  await table.getByRole('button', { name: 'Method options' }).click()
+  await page.getByRole('menuitem', { name: 'Fill column again' }).click()
+  await expect.poll(() => requests.length - before).toBe(papers - 1)
+  await expect(table.getByTestId('compare-progress')).toHaveCount(0)
+  await expect(table.getByTestId('compare-cell').first()).toContainText('Self-attention only')
+
   await page.waitForTimeout(1500) // let the debounced library save land
   const library = JSON.parse(await readFile(join(dataDir, 'library.json'), 'utf8')) as { comparisons: Array<{ columns: unknown[]; cells: Record<string, unknown> }> }
   expect(library.comparisons).toHaveLength(1)
@@ -168,6 +178,19 @@ test('exports the table as Markdown', async () => {
   expect(copied).toContain('Self-attention only')
 })
 
+test('saves the table as CSV', async () => {
+  const file = join(dataDir, 'table.csv')
+  await app.evaluate(({ session }, path) => {
+    session.defaultSession.once('will-download', (_event, item) => item.setSavePath(path))
+  }, file)
+  await page.getByRole('button', { name: 'Export' }).click()
+  await page.getByRole('menuitem', { name: 'Save as CSV…' }).click()
+  await expect.poll(async () => (await stat(file).catch(() => null))?.size ?? 0).toBeGreaterThan(0)
+  const csv = await readFile(file, 'utf8')
+  expect(csv.split('\r\n')[0]).toBe('Paper,Title,Method,Data,Main result,Limitations')
+  expect(csv).toContain('Self-attention only')
+})
+
 test('a column can be removed from its header menu', async () => {
   const table = page.getByTestId('compare')
   await table.locator('thead th', { hasText: 'Data' }).hover()
@@ -176,4 +199,11 @@ test('a column can be removed from its header menu', async () => {
   await expect(table.locator('thead th')).toHaveText(['Paper', 'Method', 'Main result', 'Limitations'])
   // Every remaining cell is still filled, so there is nothing to fill.
   await expect(table.getByRole('button', { name: /^Fill \d+ papers?$/ })).toHaveCount(0)
+})
+
+test('a page chip in the table opens that paper at that page', async () => {
+  const row = page.getByTestId('compare-row').filter({ hasText: 'Attention Is All You Need' })
+  await row.getByTitle('Open page 2').first().click()
+  await expect(page.getByTestId('notes-panel')).toContainText('Attention Is All You Need')
+  await expect(page.getByText('2 / 2', { exact: true })).toBeVisible()
 })

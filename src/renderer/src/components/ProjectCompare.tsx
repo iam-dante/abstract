@@ -38,8 +38,13 @@ export function ProjectCompare({ project, papers }: { project: Project; papers: 
       project.id,
       missing.map((paper) => ({ paper, columns: table.columns.filter((c) => table.cells[paper.id]?.[c.id] === undefined).map((c) => c.id) }))
     )
-  const fillColumn = (column: CompareColumn): void => fill(project.id, rows.map((paper) => ({ paper, columns: [column.id] })))
-  const fillPaper = (paper: Paper): void => fill(project.id, [{ paper, columns: table.columns.map((c) => c.id) }])
+  // Cells the user edited are kept, so they are not asked for again.
+  const edited = (paper: Paper, column: CompareColumn): boolean => table.cells[paper.id]?.[column.id]?.edited === true
+  const fillColumn = (column: CompareColumn): void => fill(project.id, rows.filter((paper) => !edited(paper, column)).map((paper) => ({ paper, columns: [column.id] })))
+  const fillPaper = (paper: Paper): void => {
+    const columns = table.columns.filter((c) => !edited(paper, c)).map((c) => c.id)
+    if (columns.length > 0) fill(project.id, [{ paper, columns }])
+  }
 
   const addColumns = (columns: Array<Omit<CompareColumn, 'id'>>): void => update((t) => ({ ...t, columns: [...t.columns, ...columns.map((c) => ({ ...c, id: nanoid(8) }))] }))
   const moveColumn = (id: string, by: -1 | 1): void =>

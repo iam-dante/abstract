@@ -101,10 +101,7 @@ export function isRateLimit(message: string): boolean {
   return /rate.?limit|too many requests|try again in|\b429\b|quota exceeded|overloaded/i.test(message)
 }
 
-/** A request too big for the model, which only a smaller context size fixes. */
-export function isTooLarge(message: string): boolean {
-  return /too large|context length|maximum context|context window|tokens per minute|reduce the length|prompt is too long/i.test(message)
-}
+export { isTooLarge } from '@/state/chat'
 
 export type TableRow = { label: string; title: string; citeKey: string; cells: Array<CompareCell | undefined> }
 

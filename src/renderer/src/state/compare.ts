@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { nanoid } from 'nanoid'
 import { baseUrlFor, modelFor } from '@shared/ai'
 import type { Paper, PaperId, ProjectId } from '@shared/schema'
-import { extractionRequest, isRateLimit, isTooLarge, parseExtraction } from '@/lib/compare'
+import { extractionRequest, isRateLimit, parseExtraction } from '@/lib/compare'
+import { TOO_LARGE_HINT, isTooLarge } from './chat'
 import { readPaperText } from '@/lib/paperText'
 import { useStore } from './store'
 
@@ -68,7 +69,12 @@ export const useCompare = create<CompareState>((set, get) => {
         const result = await window.abstractApp.aiChat({ id, provider: ai.provider, model, baseUrl: baseUrlFor(ai), system, messages: [{ role: 'user', content: question }] })
         if (result.stopped || signal.stopped) return setRow(projectId, paper.id, null)
         const cells = parseExtraction(result.text, columns, text?.pages.length ?? paper.pageCount, model, Date.now())
-        useStore.getState().updateComparison(projectId, (t) => ({ ...t, cells: { ...t.cells, [paper.id]: { ...(t.cells[paper.id] ?? {}), ...cells } } }))
+        useStore.getState().updateComparison(projectId, (t) => {
+          // Keep what the user wrote by hand, and skip columns deleted while this row was being read.
+          const row = { ...(t.cells[paper.id] ?? {}) }
+          for (const [columnId, cell] of Object.entries(cells)) if (row[columnId]?.edited !== true && t.columns.some((c) => c.id === columnId)) row[columnId] = cell
+          return { ...t, cells: { ...t.cells, [paper.id]: row } }
+        })
         return setRow(projectId, paper.id, null, true)
       } catch (e) {
         const message = errorText(e)
@@ -78,7 +84,7 @@ export const useCompare = create<CompareState>((set, get) => {
           await sleep(wait, signal)
           continue
         }
-        const error = isTooLarge(message) ? `${message} Choose Short under “Paper sent with each question” in Settings → AI assistant.` : message
+        const error = isTooLarge(message) ? `${message} ${TOO_LARGE_HINT}` : message
         return setRow(projectId, paper.id, { status: 'error', columns: columnIds, error }, false)
       } finally {
         running.get(projectId)?.delete(id)
@@ -107,7 +113,8 @@ export const useCompare = create<CompareState>((set, get) => {
       if (fresh) stopped.set(projectId, { stopped: false })
       if (!running.has(projectId)) running.set(projectId, new Set())
       const queue = queues.get(projectId) ?? []
-      const rows: Partial<Record<PaperId, RowState>> = fresh ? {} : { ...existing.rows }
+      // Failed rows not being retried keep their message.
+      const rows: Partial<Record<PaperId, RowState>> = { ...(existing?.rows ?? {}) }
       for (const item of work) {
         if (rows[item.paper.id]?.status === 'running' || rows[item.paper.id]?.status === 'waiting') continue
         const queued = queue.find((q) => q.paper.id === item.paper.id)

@@ -41,6 +41,15 @@ type ChatState = {
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 
+/** A request too big for the model, which only a smaller context size fixes. */
+export function isTooLarge(message: string): boolean {
+  return /too large|context length|maximum context|context window|tokens per minute|reduce the length|prompt is too long/i.test(message)
+}
+
+export const TOO_LARGE_HINT = 'Choose Short under “Paper sent with each question” in Settings → AI assistant.'
+
+const withHint = (message: string): string => (isTooLarge(message) ? `${message} ${TOO_LARGE_HINT}` : message)
+
 /** The conversation as the model sees it: finished turns only, with quotes inlined. */
 function turns(messages: ChatMessage[]): ChatTurn[] {
   const out: ChatTurn[] = []
@@ -86,7 +95,7 @@ export const useChat = create<ChatState>((set, get) => {
       // The final text is authoritative; deltas may still be in flight.
       patch(paperId, answer.id, { text: result.text, status: result.stopped ? 'stopped' : 'done' })
     } catch (e) {
-      patch(paperId, answer.id, { status: 'error', error: errorText(e) })
+      patch(paperId, answer.id, { status: 'error', error: withHint(errorText(e)) })
     } finally {
       live.delete(requestId)
     }
