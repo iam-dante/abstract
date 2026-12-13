@@ -303,6 +303,7 @@ async function createStarterLibrary(papersDir: string): Promise<Library> {
 
   return {
     version: 1,
+    comparisons: [],
     projects: [
       { id: projectId, name: 'Example project', description: 'A sample to show how Abstract works. Move it to the trash when you are ready.', color: 'gray', icon: 'book', cover: null, trashedAt: null }
     ],
@@ -439,6 +440,7 @@ export async function createSeedLibrary(papersDir: string, kind: SeedKind = 'sta
     papers,
     highlights,
     drafts: [draft],
+    comparisons: [],
     settings: { ...SETTINGS, onboarded: true }
   }
 }

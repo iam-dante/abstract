@@ -11,7 +11,8 @@ test.beforeAll(async () => {
   dataDir = await mkdtemp(join(tmpdir(), 'abstract-menus-e2e-'))
   app = await electron.launch({ args: ['out/main/index.js'], env: { ...process.env, ABSTRACT_DATA_DIR: dataDir, ABSTRACT_SEED: 'demo' } })
   page = await app.firstWindow()
-  await page.setViewportSize({ width: 1440, height: 900 })
+  // Tall enough that a menu fits below its button; near the window's edge a menu moves up to stay inside.
+  await page.setViewportSize({ width: 1440, height: 1000 })
   await expect(page.locator('main').getByLabel('Project name')).toHaveValue('Sparse Attention Thesis')
 })
 

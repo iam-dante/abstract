@@ -104,6 +104,28 @@ export const Draft = z.object({
 })
 export type Draft = z.infer<typeof Draft>
 
+/** One column of a comparison table: what to pull out of every paper. */
+export const CompareColumn = z.object({ id: z.string().min(1), name: z.string(), prompt: z.string() })
+export type CompareColumn = z.infer<typeof CompareColumn>
+
+/** One filled cell: a short answer and the pages it came from. `edited` marks a cell the user rewrote by hand. */
+export const CompareCell = z.object({
+  text: z.string(),
+  pages: z.array(z.number().int().positive()).default([]),
+  edited: z.boolean().default(false),
+  model: z.string().default(''),
+  at: z.number()
+})
+export type CompareCell = z.infer<typeof CompareCell>
+
+/** A project's comparison table. Cells are keyed by paper id, then column id. */
+export const Comparison = z.object({
+  projectId: ProjectId,
+  columns: z.array(CompareColumn).default([]),
+  cells: z.record(z.string(), z.record(z.string(), CompareCell)).default({})
+})
+export type Comparison = z.infer<typeof Comparison>
+
 export const Theme = z.enum(['light', 'dark', 'system'])
 export const ReadingFont = z.enum(['serif', 'sans', 'mono'])
 export const PageTint = z.enum(['white', 'sepia', 'gray', 'night'])
@@ -133,6 +155,8 @@ export const Library = z.object({
   papers: z.array(Paper),
   highlights: z.array(Highlight),
   drafts: z.array(Draft),
+  /** Comparison tables, one per project that has one. Older libraries load with none. */
+  comparisons: z.array(Comparison).default([]),
   settings: Settings
 })
 export type Library = z.infer<typeof Library>

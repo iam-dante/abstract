@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { clsx } from 'clsx'
 import {
   BookOpen,
@@ -18,7 +18,9 @@ import {
   Network,
   Plus,
   Search,
+  Sparkles,
   Star,
+  Table2,
   Trash2,
   Upload
 } from 'lucide-react'
@@ -36,6 +38,8 @@ import { importDroppedFiles, pickAndImport } from '@/lib/importPdfs'
 import { useLibrary, useStore } from '@/state/store'
 import { TopBar } from '@/components/TopBar'
 import { Button, Chip, IconButton, NeutralChip, Progress } from '@/components/ui'
+import { ProjectAsk } from '@/components/ProjectAsk'
+import { ProjectCompare } from '@/components/ProjectCompare'
 
 type Heading = { icon: ReactNode; title: string; description: string; crumb: string }
 
@@ -74,6 +78,17 @@ const FILTERS: Array<{ label: string; filter: PaperFilter; key: 'all' | Paper['s
   { label: 'Finished', filter: { kind: 'status', status: 'finished' }, key: 'finished' }
 ]
 
+type ProjectTab = 'papers' | 'ask' | 'compare'
+
+/** The tab each project was last on, so coming back from a paper returns to it. Kept for this session. */
+const projectTabs = new Map<string, ProjectTab>()
+
+const PROJECT_TABS = [
+  { id: 'papers', label: 'Papers', Icon: FileText },
+  { id: 'ask', label: 'Ask AI', Icon: Sparkles },
+  { id: 'compare', label: 'Compare', Icon: Table2 }
+] as const
+
 const SORT_LABELS: Record<PaperQuery['sort'], string> = { lastOpened: 'Last opened', added: 'Date added', title: 'Title', year: 'Year' }
 const SORT_OPTIONS: ReadonlyArray<PaperQuery['sort']> = ['lastOpened', 'added', 'title', 'year']
 
@@ -92,6 +107,16 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
   const scoped = useMemo(() => queryPapers(library.papers, { scope, filter: { kind: 'all' }, search: '', sort }, liveIds), [library.papers, scope, sort, liveIds])
   const papers = useMemo(() => queryPapers(library.papers, { scope, filter, search, sort }, liveIds), [library.papers, scope, filter, search, sort, liveIds])
   const project = scope.kind === 'project' ? library.projects.find((p) => p.id === scope.projectId) : undefined
+  const [tab, setTabState] = useState<ProjectTab>(() => (project === undefined ? 'papers' : (projectTabs.get(project.id) ?? 'papers')))
+  useEffect(() => setTabState(project === undefined ? 'papers' : (projectTabs.get(project.id) ?? 'papers')), [project?.id])
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const setTab = (next: ProjectTab): void => {
+    if (project !== undefined) projectTabs.set(project.id, next)
+    setTabState(next)
+    // Ask and Compare need the room: bring the tabs to the top of the window.
+    if (next !== 'papers') requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' }))
+  }
+  const showing: ProjectTab = project === undefined ? 'papers' : tab
   const counts = statusCounts(scoped)
   const scopedIds = new Set(scoped.map((p) => p.id))
   const highlights = library.highlights.filter((h) => scopedIds.has(h.paperId))
@@ -157,87 +182,123 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
             )}
           </div>
 
-          <div className="mt-8 flex items-center justify-between border-b border-line pb-2.5">
-            <div className="flex items-center gap-1" role="tablist">
-              {FILTERS.map((f) => {
-                const active = filter.kind === f.filter.kind && (f.filter.kind === 'all' || (filter.kind === 'status' && filter.status === f.filter.status))
-                return (
-                  <button
-                    key={f.key}
-                    role="tab"
-                    aria-selected={active}
-                    type="button"
-                    onClick={() => setFilter(f.filter)}
-                    className={clsx('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] transition-colors', active ? 'bg-muted font-medium text-fg' : 'text-fg-muted hover:text-fg')}
-                  >
-                    {f.label}
-                    <span className="text-[11px] text-fg-subtle">{counts[f.key]}</span>
-                  </button>
-                )
-              })}
-            </div>
-            <div className="flex items-center gap-1.5">
-              <IconButton label="Filter" onClick={() => setFilter({ kind: 'all' })}>
-                <ListFilter size={15} />
-              </IconButton>
-              {searching ? (
-                <input
-                  autoFocus
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  onBlur={() => search === '' && setSearching(false)}
-                  placeholder="Filter by title, author, venue…"
-                  className="pop-in h-7 w-56 rounded-lg bg-surface px-2.5 text-[12px] shadow-xs outline-none focus:shadow-[0_0_0_1px_var(--accent),0_0_0_4px_color-mix(in_srgb,var(--accent)_18%,transparent)]"
-                />
-              ) : (
-                <IconButton label="Search papers" onClick={() => setSearching(true)}>
-                  <Search size={15} />
-                </IconButton>
-              )}
-              <select
-                aria-label="Sort"
-                value={sort}
-                onChange={(e) => {
-                  const next = SORT_OPTIONS.find((o) => o === e.target.value)
-                  if (next !== undefined) setSort(next)
-                }}
-                className="h-7 rounded-md bg-transparent px-1 text-[12px] text-fg-muted outline-none hover:bg-hover"
-              >
-                {SORT_OPTIONS.map((value) => (
-                  <option key={value} value={value}>
-                    {SORT_LABELS[value]}
-                  </option>
-                ))}
-              </select>
-              <div className="flex rounded-md border border-line p-0.5">
-                <IconButton label="Grid view" className={clsx('h-6 min-w-6', layout === 'grid' && 'bg-muted text-fg')} onClick={() => setLayout('grid')}>
-                  <LayoutGrid size={13} />
-                </IconButton>
-                <IconButton label="List view" className={clsx('h-6 min-w-6', layout === 'list' && 'bg-muted text-fg')} onClick={() => setLayout('list')}>
-                  <List size={13} />
-                </IconButton>
-              </div>
-              <Button variant="primary" size="sm" onClick={() => void pickAndImport()}>
-                <Plus size={14} /> Add papers
-              </Button>
-            </div>
-          </div>
-
-          {layout === 'grid' ? (
-            <div key={`${filter.kind}-${layout}`} className="stagger mt-6 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5">
-              {papers.map((paper) => (
-                <PaperCard key={paper.id} paper={paper} />
-              ))}
-              <DropCard />
-            </div>
-          ) : (
-            <div key={`${filter.kind}-${layout}`} className="stagger mt-5 overflow-hidden rounded-xl bg-surface shadow-xs">
-              {papers.map((paper) => (
-                <PaperRow key={paper.id} paper={paper} />
+          {project !== undefined && (
+            <div ref={tabsRef} role="tablist" aria-label="Project views" className="mt-7 flex scroll-mt-3 items-center gap-1 border-b border-line">
+              {PROJECT_TABS.map(({ id, label, Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={showing === id}
+                  onClick={() => setTab(id)}
+                  className={clsx(
+                    'relative flex h-9 items-center gap-1.5 px-2.5 text-[13px] transition-colors after:absolute after:inset-x-1.5 after:-bottom-px after:h-[2px] after:rounded-full',
+                    showing === id ? 'font-medium text-fg after:bg-fg' : 'text-fg-muted hover:text-fg'
+                  )}
+                >
+                  <Icon size={14} className={showing === id ? 'text-accent' : 'text-fg-subtle'} />
+                  {label}
+                </button>
               ))}
             </div>
           )}
-          {papers.length === 0 && <p className="mt-10 text-center text-[13px] text-fg-subtle">{search !== '' ? `No papers match “${search}”.` : 'No papers here yet. Drop PDFs anywhere in this window to add them.'}</p>}
+
+          {showing === 'ask' && project !== undefined && (
+            <div className="mt-5">
+              <ProjectAsk project={project} papers={scoped} />
+            </div>
+          )}
+          {showing === 'compare' && project !== undefined && (
+            <div className="mt-5">
+              <ProjectCompare project={project} papers={scoped} />
+            </div>
+          )}
+
+          {showing === 'papers' && (
+            <>
+            <div className={clsx('flex items-center justify-between border-b border-line pb-2.5', project !== undefined ? 'mt-4' : 'mt-8')}>
+              <div className="flex items-center gap-1" role="tablist">
+                {FILTERS.map((f) => {
+                  const active = filter.kind === f.filter.kind && (f.filter.kind === 'all' || (filter.kind === 'status' && filter.status === f.filter.status))
+                  return (
+                    <button
+                      key={f.key}
+                      role="tab"
+                      aria-selected={active}
+                      type="button"
+                      onClick={() => setFilter(f.filter)}
+                      className={clsx('flex h-7 items-center gap-1.5 rounded-md px-2.5 text-[13px] transition-colors', active ? 'bg-muted font-medium text-fg' : 'text-fg-muted hover:text-fg')}
+                    >
+                      {f.label}
+                      <span className="text-[11px] text-fg-subtle">{counts[f.key]}</span>
+                    </button>
+                  )
+                })}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <IconButton label="Filter" onClick={() => setFilter({ kind: 'all' })}>
+                  <ListFilter size={15} />
+                </IconButton>
+                {searching ? (
+                  <input
+                    autoFocus
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    onBlur={() => search === '' && setSearching(false)}
+                    placeholder="Filter by title, author, venue…"
+                    className="pop-in h-7 w-56 rounded-lg bg-surface px-2.5 text-[12px] shadow-xs outline-none focus:shadow-[0_0_0_1px_var(--accent),0_0_0_4px_color-mix(in_srgb,var(--accent)_18%,transparent)]"
+                  />
+                ) : (
+                  <IconButton label="Search papers" onClick={() => setSearching(true)}>
+                    <Search size={15} />
+                  </IconButton>
+                )}
+                <select
+                  aria-label="Sort"
+                  value={sort}
+                  onChange={(e) => {
+                    const next = SORT_OPTIONS.find((o) => o === e.target.value)
+                    if (next !== undefined) setSort(next)
+                  }}
+                  className="h-7 rounded-md bg-transparent px-1 text-[12px] text-fg-muted outline-none hover:bg-hover"
+                >
+                  {SORT_OPTIONS.map((value) => (
+                    <option key={value} value={value}>
+                      {SORT_LABELS[value]}
+                    </option>
+                  ))}
+                </select>
+                <div className="flex rounded-md border border-line p-0.5">
+                  <IconButton label="Grid view" className={clsx('h-6 min-w-6', layout === 'grid' && 'bg-muted text-fg')} onClick={() => setLayout('grid')}>
+                    <LayoutGrid size={13} />
+                  </IconButton>
+                  <IconButton label="List view" className={clsx('h-6 min-w-6', layout === 'list' && 'bg-muted text-fg')} onClick={() => setLayout('list')}>
+                    <List size={13} />
+                  </IconButton>
+                </div>
+                <Button variant="primary" size="sm" onClick={() => void pickAndImport()}>
+                  <Plus size={14} /> Add papers
+                </Button>
+              </div>
+            </div>
+
+            {layout === 'grid' ? (
+              <div key={`${filter.kind}-${layout}`} className="stagger mt-6 grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-5">
+                {papers.map((paper) => (
+                  <PaperCard key={paper.id} paper={paper} />
+                ))}
+                <DropCard />
+              </div>
+            ) : (
+              <div key={`${filter.kind}-${layout}`} className="stagger mt-5 overflow-hidden rounded-xl bg-surface shadow-xs">
+                {papers.map((paper) => (
+                  <PaperRow key={paper.id} paper={paper} />
+                ))}
+              </div>
+            )}
+            {papers.length === 0 && <p className="mt-10 text-center text-[13px] text-fg-subtle">{search !== '' ? `No papers match “${search}”.` : 'No papers here yet. Drop PDFs anywhere in this window to add them.'}</p>}
+            </>
+          )}
         </div>
       </div>
 

@@ -7,6 +7,11 @@ export type PaperText = { pages: string[] }
 
 const extracted = new Map<string, Promise<PaperText>>()
 
+/** The text already read (or being read) for a PDF this session, if any. */
+export function cachedPaperText(pdfFile: string): Promise<PaperText> | undefined {
+  return extracted.get(pdfFile)
+}
+
 /** Reads every page's text once per PDF and keeps it for the rest of the session. */
 export function extractPaperText(doc: PDFDocumentProxy, pdfFile: string): Promise<PaperText> {
   let pending = extracted.get(pdfFile)
@@ -45,9 +50,10 @@ export function tidyPageText(text: string): string {
 
 export type PaperContext = { system: string; pagesIncluded: number; pagesTotal: number; chars: number; truncated: boolean; empty: boolean }
 
-/** The instructions and paper text sent with every question. Stable per paper, so providers can cache it. */
-export function buildPaperContext(paper: Pick<Paper, 'title' | 'authors' | 'year' | 'venue' | 'abstract'>, text: PaperText, size: ContextSize): PaperContext {
-  const budget = CONTEXT_SIZES[size]
+type PaperMeta = Pick<Paper, 'title' | 'authors' | 'year' | 'venue' | 'abstract'>
+
+/** A paper's details and as many of its pages as fit in `budget` characters, in page order, as tagged text. */
+export function paperBlock(paper: PaperMeta, text: PaperText, budget: number): { text: string; pagesIncluded: number; pagesTotal: number; chars: number; truncated: boolean } {
   const parts: string[] = []
   let used = 0
   let included = 0
@@ -67,13 +73,35 @@ export function buildPaperContext(paper: Pick<Paper, 'title' | 'authors' | 'year
     included++
   }
   const chars = text.pages.reduce((n, p) => n + p.length, 0)
-  const truncated = included < text.pages.length
-  const meta = [
+  const lines = [
+    '<paper>',
+    ...paperDetails(paper),
+    '',
+    ...parts,
+    '</paper>'
+  ]
+  return { text: tidyLines(lines), pagesIncluded: included, pagesTotal: text.pages.length, chars, truncated: included < text.pages.length }
+}
+
+/** Title, authors, venue and abstract, one per line, leaving out what is unknown. */
+export function paperDetails(paper: PaperMeta): string[] {
+  return [
     `Title: ${paper.title}`,
     paper.authors.length > 0 ? `Authors: ${paper.authors.join(', ')}` : '',
-    paper.year !== null || paper.venue !== '' ? `Published: ${[paper.venue, paper.year].filter((v) => v !== '' && v !== null).join(', ')}` : ''
+    paper.year !== null || paper.venue !== '' ? `Published: ${[paper.venue, paper.year].filter((v) => v !== '' && v !== null).join(', ')}` : '',
+    paper.abstract.trim() !== '' ? `Abstract: ${paper.abstract.trim()}` : ''
   ].filter(Boolean)
-  const system = [
+}
+
+/** Joins lines, keeping at most one blank line in a row. */
+export function tidyLines(lines: string[]): string {
+  return lines.filter((line, i, all) => line !== '' || all[i - 1] !== '').join('\n')
+}
+
+/** The instructions and paper text sent with every question. Stable per paper, so providers can cache it. */
+export function buildPaperContext(paper: PaperMeta, text: PaperText, size: ContextSize): PaperContext {
+  const block = paperBlock(paper, text, CONTEXT_SIZES[size])
+  const system = tidyLines([
     'You are a research assistant inside Abstract, a PDF reader. The user is reading the paper below and asks you questions about it.',
     '',
     'How to answer:',
@@ -81,18 +109,11 @@ export function buildPaperContext(paper: Pick<Paper, 'title' | 'authors' | 'year
     '- If the paper does not cover something, say so plainly, then answer from general knowledge and say that part is not from the paper.',
     '- Lead with the answer. Keep it short: a few sentences or a tight list. Use Markdown for lists and **bold**, and $...$ or $$...$$ for math.',
     '- When the user quotes a passage, explain that passage in the context of the whole paper.',
-    truncated ? `- Only pages 1 to ${included} of ${text.pages.length} are included below. If a question needs a later page, say so.` : '',
+    block.truncated ? `- Only pages 1 to ${block.pagesIncluded} of ${block.pagesTotal} are included below. If a question needs a later page, say so.` : '',
     '',
-    '<paper>',
-    ...meta,
-    paper.abstract.trim() !== '' ? `Abstract: ${paper.abstract.trim()}` : '',
-    '',
-    ...parts,
-    '</paper>'
-  ]
-    .filter((line, i, all) => line !== '' || all[i - 1] !== '')
-    .join('\n')
-  return { system, pagesIncluded: included, pagesTotal: text.pages.length, chars, truncated, empty: chars === 0 }
+    block.text
+  ])
+  return { system, pagesIncluded: block.pagesIncluded, pagesTotal: block.pagesTotal, chars: block.chars, truncated: block.truncated, empty: block.chars === 0 }
 }
 
 /** What the user typed, with any passage they asked about quoted above it. */
@@ -106,22 +127,39 @@ export function questionWithQuote(question: string, quote: { text: string; page:
   return `${quoted}\n(from page ${quote.page})\n\n${question.trim() === '' ? 'Explain this passage.' : question}`
 }
 
-export type Segment = { kind: 'text'; text: string } | { kind: 'cite'; label: string; page: number }
+export type Segment =
+  | { kind: 'text'; text: string }
+  | { kind: 'cite'; label: string; page: number }
+  /** A citation of one paper among several, like [S2, p. 4]: `source` is the 2, `page` is null when no page is given. */
+  | { kind: 'source'; source: number; label: string; page: number | null }
 
-/** Splits text around page citations like [p. 4], [pp. 4-5] or [p. 3, p. 7], so they can link to the page. */
+const PAGE_CITE = String.raw`pp?\.\s*\d+(?:\s*[-–]\s*\d+)?(?:\s*[,;]\s*(?:pp?\.\s*)?\d+(?:\s*[-–]\s*\d+)?)*`
+const SOURCE_REF = String.raw`S\d+(?:\s*[,:]?\s*pp?\.\s*\d+(?:\s*[-–]\s*\d+)?)?`
+const CITATIONS = new RegExp(String.raw`\[(?:(${PAGE_CITE})|(${SOURCE_REF}(?:\s*[,;]\s*${SOURCE_REF})*))\]`, 'g')
+
+const pageLabel = (numbers: string[]): string => (numbers.length > 1 ? `${numbers[0]}–${numbers[1]}` : (numbers[0] ?? ''))
+
+/**
+ * Splits text around citations so they can link to a page: page citations like [p. 4], [pp. 4-5] or [p. 3, p. 7],
+ * and source citations from a multi-paper answer like [S2, p. 4], [S2] or [S1, p. 3; S4, p. 7].
+ */
 export function splitCitations(text: string): Segment[] {
   const out: Segment[] = []
-  const re = /\[(pp?\.\s*\d+(?:\s*[-–]\s*\d+)?(?:\s*[,;]\s*(?:pp?\.\s*)?\d+(?:\s*[-–]\s*\d+)?)*)\]/g
   let last = 0
-  for (const match of text.matchAll(re)) {
+  for (const match of text.matchAll(CITATIONS)) {
     const index = match.index
     if (index > last) out.push({ kind: 'text', text: text.slice(last, index) })
-    const inner = match[1] ?? ''
-    for (const ref of inner.split(/\s*[,;]\s*/)) {
-      const numbers = ref.match(/\d+/g) ?? []
-      const first = Number(numbers[0])
-      if (!Number.isFinite(first)) continue
-      out.push({ kind: 'cite', label: numbers.length > 1 ? `${numbers[0]}–${numbers[1]}` : String(first), page: first })
+    if (match[1] !== undefined) {
+      for (const ref of match[1].split(/\s*[,;]\s*/)) {
+        const numbers = ref.match(/\d+/g) ?? []
+        const first = Number(numbers[0])
+        if (Number.isFinite(first)) out.push({ kind: 'cite', label: pageLabel(numbers), page: first })
+      }
+    } else {
+      for (const ref of (match[2] ?? '').matchAll(new RegExp(SOURCE_REF, 'g'))) {
+        const [source = '', ...pages] = ref[0].match(/\d+/g) ?? []
+        out.push({ kind: 'source', source: Number(source), label: pageLabel(pages), page: pages.length > 0 ? Number(pages[0]) : null })
+      }
     }
     last = index + match[0].length
   }
@@ -171,7 +209,13 @@ export function prepareAnswer(text: string, streaming = false): string {
         .replace(/\\\(([\s\S]*?)\\\)/g, (_m, tex: string) => `$${tex.trim()}$`)
         .replace(DOLLARS, (m) => (m === '$' ? '\\$' : m === '$$' ? '\\$\\$' : m))
       return splitCitations(math)
-        .map((seg) => (seg.kind === 'text' ? seg.text : `[p. ${seg.label}](#page-${seg.page})`))
+        .map((seg) =>
+          seg.kind === 'text'
+            ? seg.text
+            : seg.kind === 'cite'
+              ? `[p. ${seg.label}](#page-${seg.page})`
+              : `[S${seg.source}${seg.page === null ? '' : ` p. ${seg.label}`}](#src-${seg.source}${seg.page === null ? '' : `-${seg.page}`})`
+        )
         .join('')
     })
     .join('')

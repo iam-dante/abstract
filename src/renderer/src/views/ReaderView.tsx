@@ -22,14 +22,14 @@ type Popover = { kind: 'selection'; selection: PdfSelection } | { kind: 'highlig
 
 const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]
 
-export function ReaderView({ paperId, focus }: { paperId: Paper['id']; focus: HighlightId | null }): ReactNode {
+export function ReaderView({ paperId, focus, page }: { paperId: Paper['id']; focus: HighlightId | null; page: number | null }): ReactNode {
   const library = useLibrary()
   const paper = library.papers.find((p) => p.id === paperId)
   if (paper === undefined) return <div className="flex flex-1 items-center justify-center text-fg-muted">This paper was removed.</div>
-  return <Reader key={paper.id} paper={paper} focus={focus} />
+  return <Reader key={paper.id} paper={paper} focus={focus} startPage={page} />
 }
 
-function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): ReactNode {
+function Reader({ paper, focus, startPage }: { paper: Paper; focus: HighlightId | null; startPage: number | null }): ReactNode {
   const library = useLibrary()
   const back = useStore((s) => s.back)
   const navigate = useStore((s) => s.navigate)
@@ -94,6 +94,15 @@ function Reader({ paper, focus }: { paper: Paper; focus: HighlightId | null }): 
     scrolledTo.current = focus
     setTimeout(() => viewer.current?.scrollToHighlight(target), 300)
   }, [doc, focus, highlights])
+
+  // Opened from a citation in a project answer or a comparison table: go to that page once the PDF is in.
+  const scrolledToPage = useRef(false)
+  useEffect(() => {
+    if (doc === null || startPage === null || focus !== null || scrolledToPage.current) return
+    scrolledToPage.current = true
+    const target = Math.min(Math.max(1, startPage), doc.numPages)
+    setTimeout(() => viewer.current?.scrollToPage(target), 300)
+  }, [doc, startPage, focus])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
