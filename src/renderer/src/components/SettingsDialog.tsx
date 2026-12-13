@@ -1,11 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { timeAgo } from '@/lib/time'
 import { clsx } from 'clsx'
-import { ArchiveRestore, Check, Cloud, Download, FolderOpen, HardDrive, Laptop, Highlighter, Keyboard, Link2, Lock, Monitor, Moon, Palette, BookOpen, Sun, X } from 'lucide-react'
+import { ArchiveRestore, Check, Cloud, Download, FolderOpen, HardDrive, Laptop, Highlighter, Keyboard, Link2, Lock, Monitor, Moon, Palette, BookOpen, Sparkles, Sun, X } from 'lucide-react'
 import { HIGHLIGHT_COLORS, SWATCHES, type Settings } from '@shared/schema'
 import { HIGHLIGHT_HEX, SWATCH_HEX } from '@/lib/colors'
 import { useLibrary, useStore, type SettingsSection } from '@/state/store'
 import { Button, IconButton, Kbd, Toggle } from './ui'
+import { AiSettings } from './AiSettings'
 import type { BackupInfo } from '@shared/ipc'
 
 const APP_VERSION = import.meta.env.VITE_APP_VERSION ?? '0.2.0'
@@ -14,6 +15,7 @@ const SECTIONS: Array<{ id: SettingsSection; label: string; icon: ReactNode }> =
   { id: 'appearance', label: 'Appearance', icon: <Palette size={14} /> },
   { id: 'reading', label: 'Reading', icon: <BookOpen size={14} /> },
   { id: 'highlights', label: 'Highlights', icon: <Highlighter size={14} /> },
+  { id: 'ai', label: 'AI assistant', icon: <Sparkles size={14} /> },
   { id: 'storage', label: 'Storage & backup', icon: <HardDrive size={14} /> },
   { id: 'shortcuts', label: 'Shortcuts', icon: <Keyboard size={14} /> },
   { id: 'import', label: 'Linking', icon: <Link2 size={14} /> }
@@ -23,6 +25,7 @@ const TITLES: Record<SettingsSection, string> = {
   appearance: 'Appearance',
   reading: 'Reading',
   highlights: 'Highlights',
+  ai: 'AI assistant',
   storage: 'Storage & backup',
   shortcuts: 'Shortcuts',
   import: 'Linking'
@@ -67,6 +70,7 @@ export function SettingsDialog({ section }: { section: SettingsSection }): React
             {section === 'appearance' && <Appearance />}
             {section === 'reading' && <Reading />}
             {section === 'highlights' && <Highlights />}
+            {section === 'ai' && <AiSettings />}
             {section === 'storage' && <Storage />}
             {section === 'shortcuts' && <Shortcuts />}
             {section === 'import' && <Linking />}
@@ -286,7 +290,7 @@ function Storage(): ReactNode {
         </div>
       </Group>
       <p className="flex items-center gap-1.5 pt-4 text-[12px] text-fg-subtle">
-        <Lock size={12} /> Abstract never sends your papers anywhere unless you turn on sync.
+        <Lock size={12} /> Abstract never sends your papers anywhere unless you turn on sync or ask the AI assistant a question.
       </p>
     </>
   )
@@ -348,6 +352,7 @@ function Shortcuts(): ReactNode {
     ['Open settings', '⌘ ,'],
     ['Zoom in / out (reader)', '⌘ + / ⌘ −'],
     ['Toggle notes panel', '⌘ \\'],
+    ['Ask AI about this paper', '⌘ J'],
     ['Highlight selection (yellow…purple)', '1 – 5'],
     ['Insert equation (editor)', '⌘ E'],
     ['Go back', '⌘ ['],

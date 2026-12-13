@@ -10,7 +10,7 @@ All tokens live in `src/renderer/src/styles.css`. Tailwind reads them through `@
 2. **Edges are hairlines.** A 1 px ring at 7 to 8 percent opacity separates surfaces. Thick or colored borders are reserved for focus and selection.
 3. **Small corners.** Radii stay between 3 and 10 px. Nothing is a pill except toggles and status dots.
 4. **One typeface.** The whole interface, titles included, uses Inter. Only reading text (notes, the LaTeX preview) can switch to a serif through the reading font setting.
-5. **Motion has a cause.** Things move only when you act: dialogs pop in, menus spring from where you clicked, cards lift on hover, a fresh list staggers in. Nothing loops. `prefers-reduced-motion` turns all of it off.
+5. **Motion has a cause.** Things move only when you act: dialogs pop in, menus spring from where you clicked, cards lift on hover, a fresh list staggers in. Nothing loops, except a small indicator while something you asked for is still working (the AI assistant's three dots before an answer starts), and it stops as soon as the work does. `prefers-reduced-motion` turns all of it off.
 
 ## Color
 

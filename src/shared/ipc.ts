@@ -1,3 +1,4 @@
+import type { AiKeys, AiProvider, ChatDelta, ChatRequest, ChatResult, ModelsRequest } from './ai'
 import type { CompileResult, EngineInfo } from './compile'
 import type { Draft, DraftAsset, ImportedPdf, Library } from './schema'
 
@@ -28,7 +29,13 @@ export const Channel = {
   backupPick: 'backup:pick',
   backupRestore: 'backup:restore',
   restoredOnStart: 'backup:restoredOnStart',
-  openReference: 'references:open'
+  openReference: 'references:open',
+  aiKeys: 'ai:keys',
+  aiSetKey: 'ai:setKey',
+  aiModels: 'ai:models',
+  aiChat: 'ai:chat',
+  aiCancel: 'ai:cancel',
+  aiDelta: 'ai:delta'
 } as const
 
 export type BackupCounts = { papers: number; highlights: number; drafts: number; projects: number }
@@ -73,5 +80,14 @@ export type AbstractApi = {
   restoredOnStart: () => Promise<BackupInfo | null>
   /** Finds a cited paper on the web and opens it in the browser. Resolves to where it went. */
   openReference: (reference: { text: string; title: string | null }) => Promise<{ url: string; via: string }>
+  /** Which providers have a saved API key. Never the key itself. */
+  aiKeys: () => Promise<AiKeys>
+  /** Saves (or with null, forgets) the API key for one provider. */
+  aiSetKey: (provider: AiProvider, key: string | null, baseUrl?: string) => Promise<AiKeys>
+  aiModels: (request: ModelsRequest) => Promise<string[]>
+  /** Asks the model. Pieces of the answer arrive through onAiDelta while this is pending. */
+  aiChat: (request: ChatRequest) => Promise<ChatResult>
+  aiCancel: (id: string) => Promise<void>
+  onAiDelta: (listener: (delta: ChatDelta) => void) => () => void
   platform: 'darwin' | 'win32' | 'linux' | (string & {})
 }

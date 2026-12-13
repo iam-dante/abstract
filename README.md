@@ -15,6 +15,8 @@ Abstract is a desktop app for reading and writing research. You import PDFs, hig
 - **Read in light or dark.** The sun and moon buttons in the reader switch only the paper between light and dark. The rest of the app keeps its own theme.
 - **Resize the reader.** Drag the line between the PDF and the notes panel. Double-click it to reset. Abstract remembers the width.
 - **Take notes.** Each paper has reading notes with headings and lists. Each highlight can have its own comment. Highlighted passages appear beside the paper in Inter, upright and at reading size, the same font as the rest of the app. When you click away from a note, Abstract tidies it: spaces at the ends of lines and extra empty lines left by pressing Enter are removed.
+- **Ask AI about a paper.** Open the **Ask AI** tab in the reader, click the sparkle button, or press `⌘J`. Type a question and press Enter, or click a suggested question. Abstract reads the paper's text in the background and sends it with every question, so answers cite the pages they come from. Click a page chip like **p. 4** to jump there. To ask about one passage, select it and choose **Ask AI**. Answers stream in; press **Esc** or the stop button to stop one, and click the notebook button to add an answer to your reading notes. Conversations last until you close the app.
+- **Use your own AI key.** In **Settings → AI assistant**, choose Anthropic, OpenAI, Google Gemini, OpenRouter, Ollama (models on your computer), or any other OpenAI-compatible server. Paste your API key, then pick a model from the list your account can use, or type any model id. **How much of the paper to send** trims long papers for smaller models.
 - **Tag while you read.** In the reader's notes panel, click **+** next to **Tags** to add a tag. Type to find an existing tag, or type a new name and press Enter to create it. Click the **×** on a tag to remove it. New tags appear in the sidebar right away.
 - **Link ideas.** Choose **Link to paper** on a selection to connect it to another paper. Linked papers show a peek card and appear in that paper's backlinks. The knowledge graph draws every link.
 - **Cite while you write.** In a draft, type `@` and part of an author, title word or year, for example `@beltagy` or `@flash`. Use the arrow keys and press Enter to insert `\cite{key}`. Inside `\cite{` the same search works for each key. In the reader, **Cite in draft** adds the selected passage to a draft as a quote with its citation. Line breaks and hyphenation from the PDF are cleaned up first.
@@ -104,6 +106,8 @@ It works like a small local database. Every change is saved there automatically,
 | `builds/` | Compiled PDFs. A cache that is rebuilt when needed |
 | `google-*.json`, `google-auth.bin` | Google Drive settings and the encrypted login, if you connect Drive |
 
+AI API keys are not in this folder. They are encrypted with the system keychain and kept in the app's own support folder (`~/Library/Application Support/Abstract/ai-keys.json` on macOS), so backups and Google Drive never contain them. (When `ABSTRACT_DATA_DIR` is set, as in the tests, keys go in a hidden `.ai-keys.json` inside that folder instead, which backups also skip.) When you ask the AI assistant a question, the paper's text and your question are sent to the provider you chose; nothing is sent before you ask. A key is only ever sent to its own provider. A key for **Other** is tied to the server address you saved it with, so changing the address means pasting the key again. Keys are only sent over https (or to a server on this computer), and requests never follow redirects.
+
 The folder is outside the app's own support folder, so deleting or reinstalling the app does not touch it. When you install Abstract again, it opens the same library. Older versions kept the library in the Electron `userData` folder (`~/Library/Application Support/Abstract/library/` on macOS). On first start, Abstract moves that library to the new folder.
 
 To use a different folder, set `ABSTRACT_DATA_DIR` before you start the app. The end-to-end tests use this to run against a temporary library. To reset to a fresh library, quit the app and delete the `Abstract` folder in Documents.
@@ -122,6 +126,7 @@ What a backup leaves out:
 
 - **Compiled PDFs** in `builds/`. Abstract compiles them again when you open a draft.
 - **The Google Drive login.** It is encrypted with the old computer's keychain and cannot be read anywhere else. Connect Drive again on the new computer.
+- **AI API keys.** Like the Drive login, they are encrypted with the old computer's keychain. Paste them again in **Settings → AI assistant**.
 
 A backup is an ordinary zip file. You can open it to check its contents. The `abstract-backup.json` file inside records when it was made and how many papers, highlights, projects and drafts it holds.
 
@@ -138,6 +143,7 @@ Copying the whole `Documents/Abstract` folder to the new computer also works.
 | `⌘+` and `⌘−` | Zoom the reader |
 | `⌘0` | Fit the page to the reading width |
 | `⌘\` | Show or hide the notes panel |
+| `⌘J` | Ask AI about the open paper |
 | `1` to `5` | Highlight the current selection in a color |
 | `@` then Enter | Cite a paper by name in a draft |
 | `⌘S` or `⌘Enter` | Compile the draft to PDF |

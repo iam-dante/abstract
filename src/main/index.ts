@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, shell, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, net, protocol, safeStorage, shell, type MenuItemConstructorOptions } from 'electron'
 import { z } from 'zod'
 import { Channel } from '@shared/ipc'
 import { Draft } from '@shared/schema'
@@ -13,12 +13,24 @@ import { createLatexService, IMAGE_EXTENSIONS } from './latex'
 import { BackupError, backupFileName, exportBackup, inspectBackup, restoreBackup, restoreDroppedBackup } from './backup'
 import type { BackupInfo } from '@shared/ipc'
 import { findPaper } from './findPaper'
+import { createAiService, createKeyStore } from './ai'
+import { AiProvider, ChatRequest, ModelsRequest } from '@shared/ai'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const dataRoot = process.env.ABSTRACT_DATA_DIR ?? resolveDataRoot(libraryFolder(app.getPath('documents')), legacyFolders(app.getPath('userData'), app.getPath('appData')))
 const store = createLibraryStore(dataRoot, process.env.ABSTRACT_SEED === 'demo' ? 'demo' : 'starter')
 const drive = createGoogleDrive({ configDir: dataRoot, libraryDir: dataRoot })
 const latex = createLatexService(dataRoot)
+// API keys stay out of the library folder, so backups and Drive never carry them. Test runs
+// (which set their own data folder) keep theirs inside it, away from any real key.
+const aiKeysFile = process.env.ABSTRACT_AI_KEYS_FILE ?? (process.env.ABSTRACT_DATA_DIR !== undefined ? join(dataRoot, '.ai-keys.json') : join(app.getPath('userData'), 'ai-keys.json'))
+const aiKeys = createKeyStore(aiKeysFile, {
+  // On Linux without a keyring, Electron falls back to a fixed password ("basic_text"): that is not real encryption.
+  available: () => safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || !['basic_text', 'unknown'].includes(safeStorage.getSelectedStorageBackend())),
+  encrypt: (plain) => safeStorage.encryptString(plain).toString('base64'),
+  decrypt: (stored) => safeStorage.decryptString(Buffer.from(stored, 'base64'))
+})
+const ai = createAiService({ keys: aiKeys, fetch: (input, init) => net.fetch(input instanceof URL ? input.toString() : input, init) })
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'abstract-asset', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
@@ -169,6 +181,37 @@ function registerIpc(): void {
     const found = await findPaper(reference, (url, init) => net.fetch(url, init))
     if (found.url.startsWith('https://')) await shell.openExternal(found.url)
     return found
+  })
+  // Keys and paid requests answer only the app's own page, never another frame.
+  const fromApp = (event: Electron.IpcMainInvokeEvent): void => {
+    const url = event.senderFrame?.url ?? ''
+    const devUrl = process.env.ELECTRON_RENDERER_URL
+    if (event.senderFrame?.parent !== null || !(url.startsWith('file://') || (devUrl !== undefined && url.startsWith(devUrl)))) throw new Error('Refused: not the Abstract window.')
+  }
+  ipcMain.handle(Channel.aiKeys, (event) => {
+    fromApp(event)
+    return aiKeys.status()
+  })
+  ipcMain.handle(Channel.aiSetKey, async (event, raw: unknown) => {
+    fromApp(event)
+    const { provider, key, baseUrl } = z.object({ provider: AiProvider, key: z.string().max(1000).nullable(), baseUrl: z.string().max(500).optional() }).parse(raw)
+    await aiKeys.set(provider, key, baseUrl)
+    return aiKeys.status()
+  })
+  ipcMain.handle(Channel.aiModels, (event, raw: unknown) => {
+    fromApp(event)
+    return ai.listModels(ModelsRequest.parse(raw))
+  })
+  ipcMain.handle(Channel.aiChat, (event, raw: unknown) => {
+    fromApp(event)
+    const request = ChatRequest.parse(raw)
+    return ai.chat(request, (text) => {
+      if (!event.sender.isDestroyed()) event.sender.send(Channel.aiDelta, { id: request.id, text })
+    })
+  })
+  ipcMain.handle(Channel.aiCancel, (event, raw: unknown) => {
+    fromApp(event)
+    ai.cancel(z.string().parse(raw))
   })
   ipcMain.handle(Channel.loadLibrary, () => store.load())
   ipcMain.handle(Channel.saveLibrary, (_event, raw: unknown) => store.save(raw))
