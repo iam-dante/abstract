@@ -63,7 +63,7 @@ describe('helpers', () => {
   })
 
   it('links ideas that share sources, strongest first', () => {
-    const idea = (key: string, ids: string[]) => ({ key, label: key, named: false, score: 1, sources: ids.map((sourceId) => ({ sourceId, count: 1, mentions: [], tagged: false })) })
+    const idea = (key: string, ids: string[]) => ({ key, label: key, named: false, score: 1, sources: ids.map((sourceId) => ({ sourceId, count: 1, own: 0, mentions: [], tagged: false })) })
     const links = linkIdeas([idea('x', ['1', '2']), idea('y', ['1', '2']), idea('z', ['3']), idea('w', ['1', '2', '3', '4'])], 4)
     // x and y always meet; w is everywhere, so meeting it says little.
     expect(links[0]).toMatchObject({ a: 'x', b: 'y', shared: ['1', '2'] })

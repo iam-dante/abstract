@@ -124,7 +124,7 @@ function IdeaDetail({ idea, graph, library, trail, sourceById, colorFor, onSelec
   )
   const papers = idea.sources.filter((s) => sourceById.get(s.sourceId)?.kind === 'paper').length
   const drafts = idea.sources.length - papers
-  const own = idea.sources.reduce((n, s) => n + s.mentions.filter((m) => m.place.kind === 'highlight' || m.place.kind === 'comment' || m.place.kind === 'note').length, 0)
+  const own = idea.sources.reduce((n, s) => n + s.own, 0)
   const path = trail.slice(-4)
 
   const open = (sourceId: string, place?: TextPlace): void => {
@@ -158,7 +158,7 @@ function IdeaDetail({ idea, graph, library, trail, sourceById, colorFor, onSelec
           <p className="mt-1.5 text-[12.5px] text-fg-muted">
             In {papers} {papers === 1 ? 'paper' : 'papers'}
             {drafts > 0 ? ` and ${drafts} ${drafts === 1 ? 'draft' : 'drafts'}` : ''}
-            {own > 0 ? ` · ${own} of your highlights and notes` : ''}
+            {own > 0 ? ` · ${own} ${own === 1 ? 'mention' : 'mentions'} in your highlights and notes` : ''}
           </p>
         </div>
 
