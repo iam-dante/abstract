@@ -387,3 +387,23 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, .c
 }
 @keyframes graph-flow { to { stroke-dashoffset: -24; } }
 @keyframes graph-breathe { 0%, 100% { opacity: 0.25; transform: scale(0.92); } 50% { opacity: 0.5; transform: scale(1.08); } }
+.graph-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: -6px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--tab);
+}
+.graph-card { border: 1px solid var(--line); }
+@media (prefers-reduced-motion: no-preference) {
+  .graph-pop { animation: graph-pop 520ms var(--ease-snappy) backwards; transform-box: fill-box; transform-origin: center; }
+  .graph-card { animation: graph-card 160ms var(--ease-smooth) backwards; }
+  .graph-empty { animation: graph-card 360ms var(--ease-smooth) backwards; }
+}
+@keyframes graph-pop { from { opacity: 0; transform: scale(0.4); } }
+@keyframes graph-card { from { opacity: 0; translate: 0 4px; } }
+.graph-tabs { scrollbar-width: none; }
+.graph-tabs::-webkit-scrollbar { display: none; }

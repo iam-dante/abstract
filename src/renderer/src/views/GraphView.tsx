@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { Maximize2, Minus, Plus } from 'lucide-react'
+import { ArrowRight, Maximize2, Minus, Network, Plus } from 'lucide-react'
 import { clsx } from 'clsx'
-import type { Library } from '@shared/schema'
+import type { Library, ProjectId } from '@shared/schema'
 import { SWATCH_HEX } from '@/lib/colors'
-import { buildIdeaGraph, type IdeaGraph } from '@/lib/ideaGraph'
+import { buildIdeaGraph, UNFILED, type IdeaGraph } from '@/lib/ideaGraph'
+import { ProjectGlyph } from '@/lib/projectIcons'
 import { fanAround, seedPosition, Simulation, type FanPlace, type SimLink, type SimNode } from '@/lib/forceLayout'
 import { loadPdf } from '@/lib/pdf'
 import { TopBar } from '@/components/TopBar'
 import { IdeaPanel, type Selection } from '@/components/IdeaPanel'
-import { useLibrary } from '@/state/store'
+import { useLibrary, useStore } from '@/state/store'
 
 export const GROUP_COLORS = ['blue', 'purple', 'teal', 'orange', 'pink', 'green', 'red'] as const
 export const groupColor = (group: number | undefined): string => SWATCH_HEX[GROUP_COLORS[(group ?? 0) % GROUP_COLORS.length]!]
@@ -74,7 +75,7 @@ function usePageTexts(library: Library): { pages: Map<string, string>; reading: 
 /** Below this zoom, labels shrink with the graph instead of keeping their size on screen. */
 const LABEL_FLOOR = 0.72
 
-const EMPTY: IdeaGraph = { ideas: [], links: [], sources: [], sourceLinks: [], groups: new Map(), ideaByKey: new Map() }
+const EMPTY: IdeaGraph = { ideas: [], links: [], project: null, sources: [], sourceLinks: [], groups: new Map(), ideaByKey: new Map(), projectsOf: new Map(), shares: new Map(), meetings: [] }
 
 const prefersReducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -106,19 +107,25 @@ function makeSimulation(graph: IdeaGraph, withSources: boolean, previous: Map<st
   return new Simulation(nodes, links)
 }
 
-export function GraphView(): ReactNode {
+export function GraphView({ projectId, idea: openIdea }: { projectId: ProjectId | null; idea: string | null }): ReactNode {
   const library = useLibrary()
+  const navigate = useStore((s) => s.navigate)
   const { pages, reading } = usePageTexts(library)
   // Wait for the first pages, so ideas don't reshuffle under a selection.
   const ready = reading === 0
-  const graph = useMemo(() => (ready ? buildIdeaGraph(library, pages) : EMPTY), [ready, library, pages])
+  const project = projectId === null ? undefined : library.projects.find((p) => p.id === projectId && p.trashedAt === null)
+  const scope = project === undefined ? null : project.id
+  const graph = useMemo(() => (ready ? buildIdeaGraph(library, pages, scope) : EMPTY), [ready, library, pages, scope])
+  const projects = useMemo(() => library.projects.filter((p) => p.trashedAt === null), [library.projects])
+  const projectColor = useMemo(() => new Map<string, string>([[UNFILED, SWATCH_HEX.gray], ...projects.map((p) => [p.id as string, SWATCH_HEX[p.color]] as const)]), [projects])
   const [withSources, setWithSources] = useState(false)
   const showSourcesRef = useRef(withSources)
   showSourcesRef.current = withSources
   const [selection, setSelection] = useState<Selection>(null)
   const [trail, setTrail] = useState<string[]>([])
   const [hover, setHover] = useState<string | null>(null)
-  const [bridge, setBridge] = useState<{ idea: string; sources: string[] } | null>(null)
+  /** Ideas and sources to light up from the panel, for example two ideas' shared papers. */
+  const [bridge, setBridge] = useState<{ ideas: string[]; sources: string[] } | null>(null)
   const [, setFrame] = useState(0)
 
   const places = useRef(new Map<string, { x: number; y: number }>())
@@ -241,7 +248,7 @@ export function GraphView(): ReactNode {
     if (focusId !== null && hover !== null && hover !== focusId) for (const id of neighbourhood(hover)) if (set.has(id)) set.add(id)
     return set
   }, [focusId, hover, neighbourhood])
-  const bridged = useMemo(() => (bridge === null ? null : new Set([ideaNode(bridge.idea), ...bridge.sources.map(sourceNode), ...(focusId === null ? [] : [focusId])])), [bridge, focusId])
+  const bridged = useMemo(() => (bridge === null ? null : new Set([...bridge.ideas.map(ideaNode), ...bridge.sources.map(sourceNode), ...(focusId === null ? [] : [focusId])])), [bridge, focusId])
 
   // A selected idea's papers fan out on both sides of it, easing in from where they were.
   const [fan, setFan] = useState<{ centre: string; places: Map<string, FanPlace>; t: number } | null>(null)
@@ -296,6 +303,28 @@ export function GraphView(): ReactNode {
     if (f === undefined || fan === null || c === undefined) return n
     return { x: n.x + (c.x + f.x - n.x) * fan.t, y: n.y + (c.y + f.y - n.y) * fan.t }
   }
+
+  // Switching project starts fresh; ideas both graphs share keep their places, so the move is smooth.
+  const shownScope = useRef(scope)
+  useEffect(() => {
+    if (shownScope.current === scope) return
+    shownScope.current = scope
+    touched.current = false
+    setSelection(null)
+    setTrail([])
+    setFan(null)
+    setBridge(null)
+    setHover(null)
+  }, [scope])
+  // Opening with an idea named in the route selects it once the graph is ready.
+  const opened = useRef<string | null>(null)
+  useEffect(() => {
+    if (openIdea === null || !graph.ideaByKey.has(openIdea)) return
+    const id = `${scope ?? ''}:${openIdea}`
+    if (opened.current === id) return
+    opened.current = id
+    select({ kind: 'idea', key: openIdea })
+  }, [graph, openIdea, scope, select])
 
   // A rebuilt graph may no longer have the selected idea.
   useEffect(() => {
@@ -383,19 +412,69 @@ export function GraphView(): ReactNode {
   }
 
   const paperCount = graph.sources.filter((s) => s.kind === 'paper').length
+  const paperTotal = library.papers.filter((p) => p.trashedAt === null).length
   const draftCount = graph.sources.filter((s) => s.kind === 'draft').length
   const sourceById = useMemo(() => new Map(graph.sources.map((s) => [s.id, s])), [graph.sources])
   const selectedIdea = selection?.kind === 'idea' ? graph.ideaByKey.get(selection.key) : undefined
-  const accentFor = (key: string): string => groupColor(graph.groups.get(key))
+  // Across the whole library an idea takes the colour of the project it is most in; inside one
+  // project, the colour of the group of ideas it travels with.
+  const accentFor = (key: string): string => (scope === null ? (projectColor.get(graph.shares.get(key)?.[0]?.projectId ?? UNFILED) ?? SWATCH_HEX.gray) : groupColor(graph.groups.get(key)))
   const focusColor = selectedIdea !== undefined ? accentFor(selectedIdea.key) : 'var(--accent)'
   const showLabel = (key: string, count: number): boolean => camera.k > 0.95 || count >= 3 || lit?.has(ideaNode(key)) === true
 
   const state = (id: string): 'lit' | 'dim' | 'rest' => (bridged !== null ? (bridged.has(id) ? 'lit' : 'dim') : lit === null ? 'rest' : lit.has(id) ? 'lit' : 'dim')
 
+  const legendProjects = useMemo(() => {
+    const present = new Set([...graph.shares.values()].flatMap((list) => list.map((x) => x.projectId)))
+    const named = projects.filter((p) => present.has(p.id)).map((p) => ({ id: p.id as string, name: p.name, color: SWATCH_HEX[p.color] }))
+    return [...named.slice(0, 4), ...(present.has(UNFILED) ? [{ id: UNFILED, name: 'No project', color: SWATCH_HEX.gray }] : [])]
+  }, [graph, projects])
+
+  // A small card over the idea under the pointer.
+  const hoverIdea = hover !== null && hover.startsWith('i:') && drag.current === null && hover !== focusId ? graph.ideaByKey.get(hover.slice(2)) : undefined
+  const hoverNode = hoverIdea === undefined ? undefined : sim.node(ideaNode(hoverIdea.key))
+  const hoverCard =
+    hoverIdea === undefined || hoverNode === undefined ? null : (
+      <div
+        className="graph-card pointer-events-none absolute z-10 w-max max-w-[260px] rounded-lg px-3 py-2 shadow-md frosted"
+        style={{ left: size.w / 2 + camera.x + hoverNode.x * camera.k, top: size.h / 2 + camera.y + (hoverNode.y - hoverNode.r) * camera.k - 10, transform: 'translate(-50%, -100%)' }}
+        role="tooltip"
+      >
+        <p className="text-[13px] leading-snug font-semibold">{hoverIdea.label}</p>
+        <p className="mt-0.5 text-[11.5px] text-fg-muted">
+          {(() => {
+            const p = hoverIdea.sources.filter((x) => sourceById.get(x.sourceId)?.kind === 'paper').length
+            const d = hoverIdea.sources.length - p
+            const own = hoverIdea.sources.reduce((n, x) => n + x.own, 0)
+            return [`${p} ${p === 1 ? 'paper' : 'papers'}`, d > 0 ? `${d} ${d === 1 ? 'draft' : 'drafts'}` : '', own > 0 ? `${own} in your notes` : ''].filter(Boolean).join(' · ')
+          })()}
+        </p>
+        {scope === null && (graph.shares.get(hoverIdea.key) ?? []).length > 0 && (
+          <div className="mt-1.5 flex flex-wrap gap-x-2.5 gap-y-0.5">
+            {(graph.shares.get(hoverIdea.key) ?? []).slice(0, 4).map((share) => (
+              <span key={share.projectId} className="flex items-center gap-1 text-[11px] text-fg-muted">
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: projectColor.get(share.projectId) }} />
+                {share.projectId === UNFILED ? 'No project' : (projects.find((p) => p.id === share.projectId)?.name ?? '')} {share.count}
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    )
+
   return (
     <div className="flex h-full min-w-0 flex-1 flex-col">
       <TopBar className="gap-3 px-5">
-        <h1 className="text-[14px] font-semibold tracking-[-0.01em]">Knowledge graph</h1>
+        <h1 className="flex items-center gap-1.5 text-[14px] font-semibold tracking-[-0.01em]">
+          Knowledge graph
+          {project !== undefined && (
+            <>
+              <span className="font-normal text-fg-subtle">/</span>
+              <ProjectGlyph icon={project.icon} color={project.color} size={15} />
+              <span>{project.name}</span>
+            </>
+          )}
+        </h1>
         <span className="text-[12.5px] text-fg-subtle">
           {graph.ideas.length} ideas across {paperCount} {paperCount === 1 ? 'paper' : 'papers'}
           {draftCount > 0 ? ` and ${draftCount} ${draftCount === 1 ? 'draft' : 'drafts'}` : ''}
@@ -416,6 +495,21 @@ export function GraphView(): ReactNode {
           ))}
         </div>
       </TopBar>
+      <nav className="graph-tabs flex h-11 shrink-0 items-center gap-1 overflow-x-auto border-b border-line px-4" role="tablist" aria-label="Which graph">
+        <GraphTab active={scope === null} onClick={() => navigate({ kind: 'graph', projectId: null })} icon={<Network size={14} />} label="All projects" count={paperTotal} color="var(--accent)" />
+        <span className="mx-1 h-4 w-px shrink-0 bg-line" aria-hidden />
+        {projects.map((p) => (
+          <GraphTab
+            key={p.id}
+            active={scope === p.id}
+            onClick={() => navigate({ kind: 'graph', projectId: p.id })}
+            icon={<ProjectGlyph icon={p.icon} color={p.color} size={15} />}
+            label={p.name}
+            count={library.papers.filter((x) => x.trashedAt === null && x.projectIds.includes(p.id)).length}
+            color={SWATCH_HEX[p.color]}
+          />
+        ))}
+      </nav>
       <div className="flex min-h-0 flex-1">
         <div
           ref={box}
@@ -429,11 +523,38 @@ export function GraphView(): ReactNode {
         >
           {!ready ? (
             <div className="absolute inset-0 flex items-center justify-center text-[13px] text-fg-subtle">Reading your papers…</div>
-          ) : graph.ideas.length === 0 ? (
+          ) : graph.ideas.length === 0 || (project !== undefined && graph.sources.length < 2) ? (
             <div className="absolute inset-0 flex items-center justify-center p-10">
-              <div className="max-w-sm text-center">
-                <p className="text-[15px] font-medium">No shared ideas yet</p>
-                <p className="mt-2 text-[13px] leading-relaxed text-fg-muted">Ideas appear when the same phrase turns up in two or more papers or drafts. Add papers, highlight passages and take notes, and they will start to connect here.</p>
+              <div className="graph-empty max-w-sm text-center" onPointerDown={(e) => e.stopPropagation()}>
+                <svg width="120" height="64" viewBox="0 0 120 64" className="mx-auto mb-4" aria-hidden>
+                  <path d="M24 40 Q60 6 96 34" fill="none" stroke="var(--fg)" strokeOpacity="0.18" strokeDasharray="3 5" />
+                  <circle cx="24" cy="40" r="10" fill="color-mix(in srgb, var(--accent) 14%, var(--app))" stroke="var(--accent)" strokeWidth="1.5" />
+                  <circle cx="96" cy="34" r="7" fill="var(--app)" stroke="var(--fg)" strokeOpacity="0.3" strokeWidth="1.5" strokeDasharray="2.5 2.5" />
+                  <circle cx="60" cy="54" r="4" fill="var(--app)" stroke="var(--fg)" strokeOpacity="0.25" strokeWidth="1.3" />
+                </svg>
+                {project !== undefined && graph.sources.length < 2 ? (
+                  <>
+                    <p className="text-[15px] font-medium">{project.name} needs one more source</p>
+                    <p className="mt-2 text-[13px] leading-relaxed text-fg-muted">
+                      It has {graph.sources.length === 0 ? 'no papers or drafts' : graph.sources[0]!.kind === 'draft' ? 'one draft' : 'one paper'} so far. Ideas show up when a phrase turns up in two or more papers or drafts of the project.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-[15px] font-medium">No shared ideas yet</p>
+                    <p className="mt-2 text-[13px] leading-relaxed text-fg-muted">Ideas appear when the same phrase turns up in two or more papers or drafts. Highlight passages and take notes, and they will start to connect here.</p>
+                  </>
+                )}
+                {project !== undefined && (
+                  <div className="mt-4 flex justify-center gap-2">
+                    <button type="button" onClick={() => navigate({ kind: 'graph', projectId: null })} className="rounded-md bg-fg px-3 py-1.5 text-[12.5px] font-medium text-app hover:opacity-90">
+                      See all projects
+                    </button>
+                    <button type="button" onClick={() => navigate({ kind: 'library', scope: { kind: 'project', projectId: project.id } })} className="rounded-md px-3 py-1.5 text-[12.5px] text-fg-muted hairline hover:bg-hover hover:text-fg">
+                      Open {project.name}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           ) : (
@@ -517,11 +638,13 @@ export function GraphView(): ReactNode {
                         data-source={s.title}
                       >
                         <circle r={14} fill="transparent" />
+                        <g className="graph-pop">
                         {s.kind === 'draft' ? (
                           <rect x={-n.r} y={-n.r} width={n.r * 2} height={n.r * 2} rx={1.5} transform="rotate(45)" fill={fill} stroke="var(--fg)" strokeOpacity={0.55} strokeWidth={1.3} />
                         ) : (
                           <circle r={n.r} fill={fill} stroke="var(--fg)" strokeOpacity={0.5} strokeWidth={1.3} />
                         )}
+                        </g>
                         {showName &&
                           (fanned !== undefined ? (
                             <text x={fanned.side === 'right' ? n.r + 8 : -n.r - 8} y={4} textAnchor={fanned.side === 'right' ? 'start' : 'end'} className="graph-label graph-label-source" style={{ opacity: fan?.t ?? 1 }}>
@@ -542,6 +665,7 @@ export function GraphView(): ReactNode {
                   const color = accentFor(idea.key)
                   const st = state(n.id)
                   const selected = focusId === n.id
+                  const splits = scope === null ? ringSplits(graph.shares.get(idea.key) ?? [], n.r, projectColor) : []
                   return (
                     <g
                       key={idea.key}
@@ -563,10 +687,13 @@ export function GraphView(): ReactNode {
                       }}
                       data-idea={idea.label}
                     >
+                      <g className="graph-pop">
                       {selected && <circle r={n.r + 10} fill={color} opacity={0.35} filter="url(#idea-glow)" className="graph-halo" />}
                       <circle r={n.r + 4} fill="none" stroke={color} strokeOpacity={selected ? 0.6 : st === 'lit' && lit !== null ? 0.35 : 0} strokeWidth={1} className="graph-ring" />
-                      <circle className="graph-dot" r={n.r} fill={selected ? color : `color-mix(in srgb, ${color} 16%, var(--app))`} stroke={color} strokeWidth={selected ? 0 : 1.6} />
+                      <circle className="graph-dot" r={n.r} fill={selected ? color : `color-mix(in srgb, ${color} 16%, var(--app))`} stroke={color} strokeWidth={selected || splits.length > 1 ? 0 : 1.6} />
+                      {!selected && splits.map((seg) => <circle key={seg.projectId} r={n.r} fill="none" stroke={seg.color} strokeWidth={2.4} strokeDasharray={`${seg.length} ${seg.gap}`} strokeDashoffset={seg.offset} transform="rotate(-90)" />)}
                       {idea.named && <circle r={2.2} fill={selected ? 'var(--app)' : color} />}
+                      </g>
                       {showLabel(idea.key, idea.sources.length) && (
                         <text y={n.r + 15} textAnchor="middle" className={clsx('graph-label', selected && 'is-selected')}>
                           {idea.label}
@@ -578,7 +705,8 @@ export function GraphView(): ReactNode {
               </g>
             </svg>
           )}
-          <div className="pointer-events-none absolute bottom-4 left-4 flex items-center gap-4 rounded-md px-2.5 py-1.5 text-[11.5px] text-fg-subtle frosted hairline">
+          {hoverCard}
+          <div className="pointer-events-none absolute bottom-4 left-4 flex max-w-[calc(100%-150px)] flex-wrap items-center gap-x-4 gap-y-1 rounded-md px-2.5 py-1.5 text-[11.5px] text-fg-subtle frosted hairline">
             <span className="flex items-center gap-1.5">
               <svg width="12" height="12" aria-hidden><circle cx="6" cy="6" r="5" fill="color-mix(in srgb, var(--accent) 16%, var(--app))" stroke="var(--accent)" strokeWidth="1.4" /></svg>Idea
             </span>
@@ -590,7 +718,17 @@ export function GraphView(): ReactNode {
                   <svg width="10" height="10" aria-hidden><rect x="2" y="2" width="6" height="6" transform="rotate(45 5 5)" fill="var(--surface)" stroke="var(--fg)" strokeOpacity="0.55" strokeWidth="1.2" /></svg>Your writing
                 </span>
             </>
-            <span>Line weight shows how often ideas meet</span>
+            {scope === null && legendProjects.length > 0 && (
+              <span className="flex items-center gap-2 border-l border-line pl-3">
+                Ring: projects
+                {legendProjects.map((p) => (
+                  <span key={p.id} className="flex items-center gap-1">
+                    <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.color }} />
+                    {p.name}
+                  </span>
+                ))}
+              </span>
+            )}
           </div>
           <div className="no-drag absolute right-4 bottom-4 flex items-center rounded-md frosted hairline" onPointerDown={(e) => e.stopPropagation()}>
             <button type="button" aria-label="Zoom out" className="flex h-8 w-8 items-center justify-center text-fg-muted hover:text-fg" onClick={() => zoomBy(1 / 1.3)}>
@@ -613,9 +751,44 @@ export function GraphView(): ReactNode {
           colorFor={accentFor}
           onSelect={(next, hop) => select(next, { hop })}
           onBridge={setBridge}
+          projects={projects}
+          projectColor={projectColor}
+          onOpenProject={(id, ideaKey) => navigate({ kind: 'graph', projectId: id as ProjectId, idea: ideaKey })}
           onHoverSource={(id) => setHover(id === null ? null : sourceNode(id))}
         />
       </div>
     </div>
   )
+}
+
+function GraphTab({ active, onClick, icon, label, count, color }: { active: boolean; onClick: () => void; icon: ReactNode; label: string; count: number; color: string }): ReactNode {
+  return (
+    <button
+      type="button"
+      role="tab"
+      aria-selected={active}
+      onClick={onClick}
+      className={clsx('graph-tab relative flex h-8 shrink-0 items-center gap-2 rounded-md px-2.5 text-[13px] transition-colors', active ? 'bg-surface font-medium text-fg shadow-xs' : 'text-fg-muted hover:bg-hover hover:text-fg')}
+      style={{ ['--tab' as string]: color }}
+    >
+      {icon}
+      <span className="max-w-[160px] truncate">{label}</span>
+      <span className="text-[11px] tabular-nums text-fg-subtle">{count}</span>
+    </button>
+  )
+}
+
+/** Splits an idea's outline into arcs, one per project, in proportion to where it appears. */
+function ringSplits(shares: Array<{ projectId: string; count: number }>, r: number, colors: Map<string, string>): Array<{ projectId: string; color: string; length: number; gap: number; offset: number }> {
+  if (shares.length < 2) return []
+  const total = shares.reduce((n, s) => n + s.count, 0)
+  const circumference = 2 * Math.PI * r
+  const space = 2
+  let at = 0
+  return shares.map((s) => {
+    const length = Math.max(1, (s.count / total) * circumference - space)
+    const seg = { projectId: s.projectId, color: colors.get(s.projectId) ?? SWATCH_HEX.gray, length, gap: circumference - length, offset: -at }
+    at += length + space
+    return seg
+  })
 }

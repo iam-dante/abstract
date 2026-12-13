@@ -1,8 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { ArrowLeft, ArrowUpRight, FileText, PenLine, Search, X } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ArrowUpRight, FileText, PenLine, Search, X } from 'lucide-react'
 import { clsx } from 'clsx'
-import type { HighlightId, Library, PaperId, DraftId } from '@shared/schema'
-import type { IdeaGraph } from '@/lib/ideaGraph'
+import type { HighlightId, Library, PaperId, DraftId, Project } from '@shared/schema'
+import { UNFILED, type IdeaGraph } from '@/lib/ideaGraph'
+import { ProjectGlyph } from '@/lib/projectIcons'
 import type { Idea, Mention, Source, TextPlace } from '@/lib/ideas'
 import { useStore } from '@/state/store'
 
@@ -16,8 +17,12 @@ interface Props {
   sourceById: Map<string, Source>
   colorFor: (key: string) => string
   onSelect: (next: Selection, hop?: boolean) => void
-  onBridge: (bridge: { idea: string; sources: string[] } | null) => void
+  onBridge: (bridge: { ideas: string[]; sources: string[] } | null) => void
   onHoverSource: (id: string | null) => void
+  projects: Project[]
+  projectColor: Map<string, string>
+  /** Opens a project's graph, or the whole library's when null, optionally on one idea. */
+  onOpenProject: (projectId: string | null, idea?: string) => void
 }
 
 export function IdeaPanel(props: Props): ReactNode {
@@ -31,7 +36,8 @@ export function IdeaPanel(props: Props): ReactNode {
   )
 }
 
-function Overview({ graph, colorFor, onSelect, sourceById }: Props): ReactNode {
+function Overview({ graph, colorFor, onSelect, sourceById, projects, onBridge, onOpenProject }: Props): ReactNode {
+  const project = graph.project === null ? undefined : projects.find((p) => p.id === graph.project)
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
   const ideas = graph.ideas.filter((i) => q === '' || i.label.toLowerCase().includes(q))
@@ -55,7 +61,61 @@ function Overview({ graph, colorFor, onSelect, sourceById }: Props): ReactNode {
         </label>
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-3">
-        <p className="px-2 pb-3 text-[12.5px] leading-relaxed text-fg-muted">Ideas are phrases that come up in more than one paper or draft. Your highlights, notes and writing count most. Select one to follow it.</p>
+        {project !== undefined ? (
+          <div className="mx-1 mb-4 rounded-lg p-3 hairline">
+            <div className="flex items-center gap-2">
+              <ProjectGlyph icon={project.icon} color={project.color} size={18} />
+              <p className="min-w-0 flex-1 truncate text-[14px] font-semibold">{project.name}</p>
+            </div>
+            <p className="mt-1.5 text-[12.5px] leading-relaxed text-fg-muted">
+              The ideas inside this project only: phrases that come up in two or more of its papers and drafts.
+            </p>
+            <button type="button" onClick={() => onOpenProject(null)} className="mt-2 flex items-center gap-1 text-[12.5px] font-medium text-fg-muted hover:text-fg">
+              How it meets your other projects <ArrowRight size={12} />
+            </button>
+          </div>
+        ) : (
+          <p className="px-2 pb-3 text-[12.5px] leading-relaxed text-fg-muted">Ideas are phrases that come up in more than one paper or draft. Your highlights, notes and writing count most. Select one to follow it.</p>
+        )}
+        {q === '' && graph.project === null && graph.meetings.length > 0 && (
+          <section className="pb-4">
+            <p className="eyebrow px-2 pb-1.5">Where projects meet</p>
+            <ul className="flex flex-col gap-1 px-1">
+              {graph.meetings.slice(0, 6).map((m) => {
+                const a = projects.find((p) => p.id === m.a)
+                const b = projects.find((p) => p.id === m.b)
+                if (a === undefined || b === undefined) return null
+                return (
+                  <li key={`${m.a}|${m.b}`}>
+                    <button
+                      type="button"
+                      onClick={() => onSelect({ kind: 'idea', key: m.ideas[0]! })}
+                      onPointerEnter={() => onBridge({ ideas: m.ideas, sources: [] })}
+                      onPointerLeave={() => onBridge(null)}
+                      onFocus={() => onBridge({ ideas: m.ideas, sources: [] })}
+                      onBlur={() => onBridge(null)}
+                      className="w-full rounded-lg px-2.5 py-2 text-left hairline transition-colors hover:bg-hover"
+                    >
+                      <span className="flex items-center gap-1.5 text-[13px] font-medium">
+                        <ProjectGlyph icon={a.icon} color={a.color} size={14} />
+                        <span className="truncate">{a.name}</span>
+                        <span className="text-fg-subtle" aria-hidden>
+                          ×
+                        </span>
+                        <ProjectGlyph icon={b.icon} color={b.color} size={14} />
+                        <span className="truncate">{b.name}</span>
+                        <span className="ml-auto shrink-0 text-[11.5px] font-normal text-fg-subtle tabular-nums">
+                          {m.ideas.length} {m.ideas.length === 1 ? 'idea' : 'ideas'}
+                        </span>
+                      </span>
+                      <span className="mt-1 block truncate text-[12px] text-fg-muted">{m.ideas.slice(0, 4).map((k) => graph.ideaByKey.get(k)?.label ?? k).join(' · ')}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        )}
         <p className="eyebrow px-2 pb-1.5">Ideas</p>
         <ul>
           {ideas.map((i) => (
@@ -110,7 +170,8 @@ function Header({ onBack, backLabel, onClose, children }: { onBack: (() => void)
   )
 }
 
-function IdeaDetail({ idea, graph, library, trail, sourceById, colorFor, onSelect, onBridge, onHoverSource }: Props & { idea: Idea }): ReactNode {
+function IdeaDetail({ idea, graph, library, trail, sourceById, colorFor, onSelect, onBridge, onHoverSource, projects, projectColor, onOpenProject }: Props & { idea: Idea }): ReactNode {
+  const shares = graph.shares.get(idea.key) ?? []
   const color = colorFor(idea.key)
   const openPaper = useStore((s) => s.openPaper)
   const navigate = useStore((s) => s.navigate)
@@ -162,6 +223,43 @@ function IdeaDetail({ idea, graph, library, trail, sourceById, colorFor, onSelec
           </p>
         </div>
 
+        {graph.project === null && shares.length > 0 && (
+          <section className="px-4 pb-4">
+            <h3 className="eyebrow pb-2">{shares.filter((x) => x.projectId !== UNFILED).length > 1 ? 'Crosses these projects' : 'In project'}</h3>
+            <div className="flex flex-wrap gap-1.5">
+              {shares.map((share) => {
+                const p = projects.find((x) => x.id === share.projectId)
+                const c = projectColor.get(share.projectId) ?? 'var(--fg-subtle)'
+                return p === undefined ? (
+                  <span key={share.projectId} className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12.5px] text-fg-muted hairline">
+                    No project <span className="text-[11px] tabular-nums text-fg-subtle">{share.count}</span>
+                  </span>
+                ) : (
+                  <button
+                    key={share.projectId}
+                    type="button"
+                    onClick={() => onOpenProject(p.id, idea.key)}
+                    title={`See ${idea.label} inside ${p.name}`}
+                    className="flex items-center gap-1.5 rounded-full py-1 pr-2.5 pl-1.5 text-[12.5px] transition-[filter] hover:brightness-95"
+                    style={{ backgroundColor: `color-mix(in srgb, ${c} 13%, transparent)` }}
+                  >
+                    <ProjectGlyph icon={p.icon} color={p.color} size={14} />
+                    {p.name}
+                    <span className="text-[11px] tabular-nums text-fg-subtle">{share.count}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+        )}
+        {graph.project !== null && (
+          <div className="px-4 pb-4">
+            <button type="button" onClick={() => onOpenProject(null, idea.key)} className="flex items-center gap-1 text-[12.5px] text-fg-muted hover:text-fg">
+              See it across all projects <ArrowRight size={12} />
+            </button>
+          </div>
+        )}
+
         {related.length > 0 && (
           <section className="px-4 pb-4">
             <h3 className="eyebrow pb-2">Meets these ideas</h3>
@@ -175,9 +273,9 @@ function IdeaDetail({ idea, graph, library, trail, sourceById, colorFor, onSelec
                     <button
                       type="button"
                       onClick={() => onSelect({ kind: 'idea', key: r.key }, true)}
-                      onPointerEnter={() => onBridge({ idea: r.key, sources: r.shared })}
+                      onPointerEnter={() => onBridge({ ideas: [r.key], sources: r.shared })}
                       onPointerLeave={() => onBridge(null)}
-                      onFocus={() => onBridge({ idea: r.key, sources: r.shared })}
+                      onFocus={() => onBridge({ ideas: [r.key], sources: r.shared })}
                       onBlur={() => onBridge(null)}
                       className="group flex w-full items-center gap-2.5 rounded-md border border-line px-2.5 py-2 text-left transition-colors hover:border-transparent hover:bg-hover"
                     >

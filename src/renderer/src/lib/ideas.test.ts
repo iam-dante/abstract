@@ -72,3 +72,16 @@ describe('helpers', () => {
     expect(links.every((l) => l.a !== 'x' || l.b !== 'w' || l.strength < links[0]!.strength)).toBe(true)
   })
 })
+
+describe('project meetings', () => {
+  it('pairs projects by the ideas found in both', async () => {
+    const { projectMeetings } = await import('./ideaGraph')
+    const idea = (key: string) => ({ key, label: key, named: false, score: 1, sources: [] })
+    const shares = new Map([
+      ['audio', [{ projectId: 'p1', count: 2 }, { projectId: 'p2', count: 1 }]],
+      ['tts', [{ projectId: 'p1', count: 1 }, { projectId: 'p2', count: 3 }, { projectId: '', count: 1 }]],
+      ['solo', [{ projectId: 'p3', count: 4 }]]
+    ])
+    expect(projectMeetings([idea('audio'), idea('tts'), idea('solo')], shares)).toEqual([{ a: 'p1', b: 'p2', ideas: ['audio', 'tts'] }])
+  })
+})
