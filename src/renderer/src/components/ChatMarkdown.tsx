@@ -5,6 +5,7 @@ import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import { Check, Copy } from 'lucide-react'
 import { prepareAnswer } from '@/lib/paperChat'
+import type { Source } from '@/lib/projectChat'
 
 const remarkPlugins = [remarkGfm, [remarkMath, { singleDollarTextMath: true }]] as NonNullable<ComponentProps<typeof Markdown>['remarkPlugins']>
 // KaTeX escapes what it reads and, with trust off, emits only its own markup.
@@ -77,11 +78,46 @@ function Table({ children }: { children?: ReactNode }): ReactNode {
 }
 
 /** A model's answer as Markdown: GitHub tables, LaTeX math, code with a copy button, and page citations as chips. */
-export function ChatMarkdown({ text, onCite, streaming = false }: { text: string; onCite: (page: number) => void; streaming?: boolean }): ReactNode {
+export function ChatMarkdown({
+  text,
+  onCite,
+  streaming = false,
+  sources,
+  onSource
+}: {
+  text: string
+  onCite: (page: number) => void
+  streaming?: boolean
+  /** For an answer about several papers: what each [S2] citation points to. */
+  sources?: readonly Source[]
+  onSource?: (source: Source, page: number | null) => void
+}): ReactNode {
   const source = useMemo(() => prepareAnswer(text, streaming), [text, streaming])
   const components = useMemo<Components>(
     () => ({
       a: ({ href, children }) => {
+        const cited = /^#src-(\d+)(?:-(\d+))?$/.exec(href ?? '')
+        if (cited !== null) {
+          const source = sources?.find((s) => s.n === Number(cited[1]))
+          const page = cited[2] === undefined ? null : Number(cited[2])
+          if (source === undefined) return <span>{children}</span>
+          return (
+            <a
+              href={href}
+              role="button"
+              onClick={(e) => {
+                e.preventDefault()
+                onSource?.(source, page)
+              }}
+              title={page === null ? source.title : `${source.title}, page ${page}`}
+              className="page-cite"
+              data-testid="source-cite"
+            >
+              {source.label}
+              {page !== null && <span className="opacity-70"> · p.{'\u2009'}{String(children).split('p.\u2009')[1] ?? page}</span>}
+            </a>
+          )
+        }
         const page = /^#page-(\d+)$/.exec(href ?? '')?.[1]
         // A link rather than a button: a button is an atomic box, so punctuation after it could wrap onto its own line.
         if (page !== undefined)
@@ -111,7 +147,7 @@ export function ChatMarkdown({ text, onCite, streaming = false }: { text: string
       // Remote images are blocked by the app's security policy; show what they were meant to be.
       img: ({ alt }) => (alt !== undefined && alt !== '' ? <span className="text-fg-muted italic">[{alt}]</span> : null)
     }),
-    [onCite]
+    [onCite, sources, onSource]
   )
   return (
     <div className="chat-answer">

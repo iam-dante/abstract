@@ -108,7 +108,7 @@ function NotesTab({ paper, highlights, active, noteFor, onNoteDone, onSelectHigh
 
   return (
     <>
-      <h1 className="text-[24px] leading-tight font-bold tracking-[-0.02em]">Reading notes</h1>
+      <h1 className="text-[18px] leading-tight font-semibold tracking-[-0.015em]">Reading notes</h1>
       <p className="mt-1 mb-4 text-[12px] text-fg-muted">{paper.title}</p>
       <div className="space-y-0.5 border-b border-line pb-4">
         <Property icon={<CircleDot size={12} />} label="Status">
@@ -146,7 +146,7 @@ function NotesTab({ paper, highlights, active, noteFor, onNoteDone, onSelectHigh
 
       {noted.length > 0 && (
         <>
-          <h2 className="mt-4 mb-2 text-[15px] font-semibold">From the paper</h2>
+          <h2 className="mt-5 mb-2 text-[12px] font-semibold text-fg-muted">From the paper</h2>
           <div className="space-y-4">
             {noted.map((h) => (
               <HighlightBlock key={h.id} highlight={h} active={active === h.id} onSelect={() => onSelectHighlight(h)} onPeek={onPeek} onCommentBlur={h.id === noteFor ? onNoteDone : undefined} />
@@ -160,7 +160,7 @@ function NotesTab({ paper, highlights, active, noteFor, onNoteDone, onSelectHigh
 
 function NotesEditor({ value, font, onChange }: { value: string; font: 'serif' | 'sans' | 'mono'; onChange: (next: string) => void }): ReactNode {
   const [editing, setEditing] = useState(false)
-  const fontClass = font === 'serif' ? 'font-serif' : font === 'mono' ? 'font-mono text-[12.5px]' : 'font-sans'
+  const fontClass = font === 'serif' ? 'font-serif' : font === 'mono' ? 'font-mono text-[12px]' : 'font-sans'
   if (editing || value.trim() === '') {
     return (
       <textarea
@@ -176,12 +176,12 @@ function NotesEditor({ value, font, onChange }: { value: string; font: 'serif' |
           if (tidy !== value) onChange(tidy)
         }}
         rows={Math.max(5, value.split('\n').length + 1)}
-        className={clsx('mt-4 w-full resize-none bg-transparent text-[14px] leading-[1.6] outline-none placeholder:text-fg-subtle', fontClass)}
+        className={clsx('mt-4 w-full resize-none bg-transparent text-[13px] leading-[1.55] outline-none placeholder:text-fg-subtle', fontClass)}
       />
     )
   }
   return (
-    <div role="button" tabIndex={0} aria-label="Edit reading notes" onClick={() => setEditing(true)} onKeyDown={(e) => e.key === 'Enter' && setEditing(true)} className={clsx('notes-md mt-4 cursor-text text-[14px] leading-[1.6]', fontClass)}>
+    <div role="button" tabIndex={0} aria-label="Edit reading notes" onClick={() => setEditing(true)} onKeyDown={(e) => e.key === 'Enter' && setEditing(true)} className={clsx('notes-md mt-4 cursor-text text-[13px] leading-[1.55]', fontClass)}>
       {parseNotes(value).map((block, i) =>
         block.kind === 'heading' ? (
           block.level === 2 ? <h2 key={i}>{block.text}</h2> : <h3 key={i}>{block.text}</h3>
@@ -202,7 +202,7 @@ function HighlightBlock({ highlight, active, onSelect, onPeek, onCommentBlur }: 
   return (
     <div className={clsx('rounded-md transition-colors', active && 'bg-accent-soft/60')}>
       <button type="button" onClick={onSelect} className="block w-full border-l-[3px] py-0.5 pl-3 text-left" style={{ borderColor: HIGHLIGHT_HEX[highlight.color] }}>
-        <p className="highlight-quote text-[14.5px] leading-[1.5] text-fg">“{highlight.text}”</p>
+        <p className="highlight-quote text-[13px] leading-[1.5] text-fg">“{highlight.text}”</p>
         <span className="mt-1 flex items-center gap-1.5 text-[11px] text-fg-subtle">
           <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: HIGHLIGHT_HEX[highlight.color] }} />
           p. {highlight.page}
@@ -265,7 +265,7 @@ function LinksTab({ paper, highlights, onPeek, onSelectHighlight }: { paper: Pap
         {outgoing.map(({ h, linked }) =>
           linked === undefined ? null : (
             <div key={`${h.id}-${linked.id}`} className="rounded-lg border border-line p-2.5">
-              <button type="button" onClick={() => onSelectHighlight(h)} className="highlight-quote line-clamp-2 text-left text-[13.5px] leading-[1.45] text-fg">
+              <button type="button" onClick={() => onSelectHighlight(h)} className="highlight-quote line-clamp-2 text-left text-[13px] leading-[1.45] text-fg">
                 “{h.text}”
               </button>
               <button type="button" onClick={(e) => onPeek(linked.id, e.currentTarget)} className="mt-1.5 flex items-center gap-1.5 text-[12px] font-medium text-accent">
@@ -283,7 +283,7 @@ function LinksTab({ paper, highlights, onPeek, onSelectHighlight }: { paper: Pap
           return (
             <button key={h.id} type="button" onClick={() => source !== undefined && openPaper(source.id, h.id)} className="block w-full rounded-lg border border-line p-2.5 text-left hover:border-accent">
               <span className="block text-[12px] font-medium">{source?.title ?? 'Unknown paper'}</span>
-              <span className="highlight-quote mt-1 line-clamp-2 text-[13.5px] leading-[1.45] text-fg">“{h.text}”</span>
+              <span className="highlight-quote mt-1 line-clamp-2 text-[13px] leading-[1.45] text-fg">“{h.text}”</span>
             </button>
           )
         })}
@@ -378,7 +378,7 @@ function PeekCard({ paperId, top, from, onClose }: { paperId: PaperId; top: numb
       {excerpt !== '' && (
         <div className="mx-4 mt-3 flex gap-2 rounded-lg bg-muted p-3">
           <Quote size={13} className="mt-0.5 shrink-0 text-fg-subtle" />
-          <p className="highlight-quote line-clamp-4 text-[14px] leading-[1.5] text-fg-muted">{excerpt}</p>
+          <p className="highlight-quote line-clamp-4 text-[13px] leading-[1.5] text-fg-muted">{excerpt}</p>
         </div>
       )}
       <div className="mx-4 mt-3 flex flex-wrap gap-1 text-[11px] text-fg-muted">

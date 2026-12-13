@@ -5,12 +5,13 @@ import { ArrowUp, Check, Copy, FileText, KeyRound, NotebookPen, Quote as QuoteIc
 import { PROVIDERS, modelFor, type AiKeys } from '@shared/ai'
 import type { Paper } from '@shared/schema'
 import { buildPaperContext, extractPaperText, type PaperText } from '@/lib/paperChat'
+import type { Source } from '@/lib/projectChat'
 import { useLibrary, useStore } from '@/state/store'
-import { useChat, type ChatMessage, type Quote } from '@/state/chat'
+import { useChat, type ChatContext, type ChatMessage, type Quote } from '@/state/chat'
 import { ChatMarkdown } from './ChatMarkdown'
 import { Button, IconButton, Kbd } from './ui'
 
-const SUGGESTIONS = [
+const PAPER_SUGGESTIONS = [
   'Summarize this paper in five points',
   'What problem does it solve, and what is new?',
   'Explain the method step by step',
@@ -21,27 +22,35 @@ const SUGGESTIONS = [
 const EMPTY: ChatMessage[] = []
 const mod = window.abstractApp.platform === 'darwin' ? '⌘' : 'Ctrl'
 
-type Props = {
-  paper: Paper
-  doc: PDFDocumentProxy | null
-  onJumpToPage: (page: number) => void
-  /** Changes whenever the reader wants the question box focused (⌘J, Ask AI on a selection). */
-  focusToken: number
-}
-
 /** Fetches which providers have a key, again each time a dialog closes (the user may have just added one). */
-function useAiKeys(): AiKeys | null {
+let lastKeys: AiKeys | null = null
+
+export function useAiKeys(): AiKeys | null {
   const dialog = useStore((s) => s.dialog.kind)
-  const [keys, setKeys] = useState<AiKeys | null>(null)
+  // Start from the last answer, so switching views does not flash "set up" while the keys load again.
+  const [keys, setKeys] = useState<AiKeys | null>(lastKeys)
   useEffect(() => {
     if (dialog !== 'none') return
     let alive = true
-    void window.abstractApp.aiKeys().then((k) => alive && setKeys(k))
+    void window.abstractApp.aiKeys().then((k) => {
+      lastKeys = k
+      if (alive) setKeys(k)
+    })
     return () => {
       alive = false
     }
   }, [dialog])
   return keys
+}
+
+/** Whether a model is set up to answer: a key where one is needed, and a model chosen. */
+export function useAiReady(): { ready: boolean; keysLoaded: boolean; hasKey: boolean; providerLabel: string; model: string } {
+  const ai = useLibrary().settings.ai
+  const keys = useAiKeys()
+  const info = PROVIDERS[ai.provider]
+  const model = modelFor(ai)
+  const hasKey = info.key !== 'required' || keys?.keys[ai.provider]?.set === true
+  return { ready: keys !== null && hasKey && model !== '', keysLoaded: keys !== null, hasKey, providerLabel: info.label, model }
 }
 
 function usePaperText(doc: PDFDocumentProxy | null, pdfFile: string | null): { status: 'waiting' | 'reading' | 'ready' | 'error'; text: PaperText | null } {
@@ -60,27 +69,85 @@ function usePaperText(doc: PDFDocumentProxy | null, pdfFile: string | null): { s
   return state
 }
 
-export function ChatPanel({ paper, doc, onJumpToPage, focusToken }: Props): ReactNode {
-  const library = useLibrary()
-  const ai = library.settings.ai
-  const openDialog = useStore((s) => s.openDialog)
+type PaperProps = {
+  paper: Paper
+  doc: PDFDocumentProxy | null
+  onJumpToPage: (page: number) => void
+  /** Changes whenever the reader wants the question box focused (⌘J, Ask AI on a selection). */
+  focusToken: number
+}
+
+/** The reader's Ask AI tab: questions about the open paper. */
+export function ChatPanel({ paper, doc, onJumpToPage, focusToken }: PaperProps): ReactNode {
+  const ai = useLibrary().settings.ai
   const updatePaper = useStore((s) => s.updatePaper)
   const notify = useStore((s) => s.notify)
-  const thread = useChat((s) => s.threads[paper.id] ?? EMPTY)
-  const quote = useChat((s) => s.quotes[paper.id] ?? null)
-  const { send, retry, stop, clear, setQuote } = useChat.getState()
-  const keys = useAiKeys()
   const paperText = usePaperText(doc, paper.pdfFile)
   const context = useMemo(() => (paperText.text === null ? null : buildPaperContext(paper, paperText.text, ai.context)), [paper, paperText.text, ai.context])
 
-  const info = PROVIDERS[ai.provider]
-  const model = modelFor(ai)
-  const hasKey = info.key !== 'required' || keys?.keys[ai.provider]?.set === true
-  const ready = keys !== null && hasKey && model !== ''
+  const addToNotes = (answer: ChatMessage, question: string): void => {
+    const title = question !== '' ? question : 'From the AI assistant'
+    const block = `## ${title.replace(/\n+/g, ' ')}\n${answer.text.trim()}`
+    updatePaper(paper.id, { notes: paper.notes.trim() === '' ? block : `${paper.notes.trimEnd()}\n\n${block}` })
+    notify('Added to reading notes')
+  }
+
+  return (
+    <ChatThread
+      threadKey={paper.id}
+      contextFor={context === null ? null : () => ({ system: context.system })}
+      status={<ContextStatus status={paperText.status} context={context} hasPdf={paper.pdfFile !== null} />}
+      empty={{
+        title: 'Ask about this paper',
+        description: 'The assistant reads the whole paper with your question. Answers point to the pages they come from, so you can check them.',
+        suggestions: PAPER_SUGGESTIONS,
+        tip: (
+          <>
+            Tip: select text in the paper and choose <span className="font-medium text-fg-muted">Ask AI</span> to ask about that passage. <Kbd>{mod} J</Kbd> jumps here.
+          </>
+        )
+      }}
+      inputLabel="Ask about this paper"
+      placeholder="Ask about this paper…"
+      thinking="Reading the paper…"
+      onCite={onJumpToPage}
+      onNotes={addToNotes}
+      focusToken={focusToken}
+    />
+  )
+}
+
+export type ChatThreadProps = {
+  /** Which conversation: a paper id, or `project:` and a project id. */
+  threadKey: string
+  /** What goes with a question. Null while the paper text is still being read. */
+  contextFor: ((question: string) => ChatContext) | null
+  /** One line about what the assistant can see, shown in the header. */
+  status: ReactNode
+  empty: { title: string; description: string; suggestions: readonly string[]; tip?: ReactNode }
+  inputLabel: string
+  placeholder: string
+  /** Shown while waiting for the first words of an answer. */
+  thinking: string
+  onCite: (page: number) => void
+  onSource?: (source: Source, page: number | null) => void
+  /** Saves an answer to reading notes. Left out where there are no notes to add to. */
+  onNotes?: (answer: ChatMessage, question: string) => void
+  focusToken?: number
+}
+
+/** A conversation with the assistant: header, messages and question box. */
+export function ChatThread({ threadKey, contextFor, status, empty, inputLabel, placeholder, thinking, onCite, onSource, onNotes, focusToken = 0 }: ChatThreadProps): ReactNode {
+  const ai = useLibrary().settings.ai
+  const openDialog = useStore((s) => s.openDialog)
+  const thread = useChat((s) => s.threads[threadKey] ?? EMPTY)
+  const quote = useChat((s) => s.quotes[threadKey] ?? null)
+  const { send, retry, stop, clear, setQuote } = useChat.getState()
+  const { ready, keysLoaded, hasKey, providerLabel, model } = useAiReady()
   const busy = thread.some((m) => m.status === 'streaming')
 
-  const draft = useChat((s) => s.drafts[paper.id] ?? '')
-  const setDraft = (text: string): void => useChat.getState().setDraft(paper.id, text)
+  const draft = useChat((s) => s.drafts[threadKey] ?? '')
+  const setDraft = (text: string): void => useChat.getState().setDraft(threadKey, text)
   const input = useRef<HTMLTextAreaElement>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const pinned = useRef(true)
@@ -102,37 +169,36 @@ export function ChatPanel({ paper, doc, onJumpToPage, focusToken }: Props): Reac
     el.style.height = `${Math.min(el.scrollHeight, 180)}px`
   }, [draft])
 
-  const canSend = ready && context !== null && !busy && (draft.trim() !== '' || quote !== null)
+  const canSend = ready && contextFor !== null && !busy && (draft.trim() !== '' || quote !== null)
   const submit = (question: string = draft): void => {
-    if (!ready || context === null || busy || (question.trim() === '' && quote === null)) return
+    if (!ready || contextFor === null || busy || (question.trim() === '' && quote === null)) return
     pinned.current = true
     setDraft('')
-    void send(paper.id, { question, quote, system: context.system, ai })
+    void send(threadKey, { question, quote, context: contextFor(`${quote?.text ?? ''} ${question}`), ai })
   }
-  const openSettings = (): void => openDialog({ kind: 'settings', section: 'ai' })
-
-  const addToNotes = (answer: ChatMessage, index: number): void => {
-    const question = thread
+  const askAgain = (): void => {
+    if (contextFor === null) return
+    const last = [...thread].reverse().find((m) => m.role === 'user')
+    void retry(threadKey, { context: contextFor(`${last?.quote?.text ?? ''} ${last?.text ?? ''}`), ai })
+  }
+  const questionBefore = (index: number): string =>
+    thread
       .slice(0, index)
       .reverse()
-      .find((m) => m.role === 'user')
-    const title = question?.text !== undefined && question.text !== '' ? question.text : 'From the AI assistant'
-    const block = `## ${title.replace(/\n+/g, ' ')}\n${answer.text.trim()}`
-    updatePaper(paper.id, { notes: paper.notes.trim() === '' ? block : `${paper.notes.trimEnd()}\n\n${block}` })
-    notify('Added to reading notes')
-  }
+      .find((m) => m.role === 'user')?.text ?? ''
+  const openSettings = (): void => openDialog({ kind: 'settings', section: 'ai' })
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid="chat-panel">
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-line px-4">
-        <ContextStatus status={paperText.status} context={context} hasPdf={paper.pdfFile !== null} />
+        {status}
         <span className="flex-1" />
         <button type="button" onClick={openSettings} title="Change model" className="flex h-6 max-w-[55%] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-[11.5px] text-fg-muted transition-colors hover:bg-hover hover:text-fg">
           <span className={clsx('h-1.5 w-1.5 shrink-0 rounded-full', ready ? 'bg-emerald-500' : 'bg-[color-mix(in_srgb,var(--fg)_25%,transparent)]')} />
-          <span className="truncate">{model === '' ? info.label : model}</span>
+          <span className="truncate">{model === '' ? providerLabel : model}</span>
         </button>
         {thread.length > 0 && (
-          <IconButton label="New chat" className="h-6 min-w-6" onClick={() => clear(paper.id)}>
+          <IconButton label="New chat" className="h-6 min-w-6" onClick={() => clear(threadKey)}>
             <SquarePen size={13} />
           </IconButton>
         )}
@@ -147,20 +213,22 @@ export function ChatPanel({ paper, doc, onJumpToPage, focusToken }: Props): Reac
         className="scroll-thin min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-4"
       >
         {thread.length === 0 ? (
-          <EmptyState ready={ready} keysLoaded={keys !== null} hasKey={hasKey} providerLabel={info.label} disabled={context === null || busy} onSuggest={submit} onSettings={openSettings} />
+          <EmptyState {...empty} ready={ready} keysLoaded={keysLoaded} hasKey={hasKey} providerLabel={providerLabel} disabled={contextFor === null || busy} onSuggest={submit} onSettings={openSettings} />
         ) : (
           <div className="space-y-5">
             {thread.map((m, i) =>
               m.role === 'user' ? (
-                <UserMessage key={m.id} message={m} onJump={onJumpToPage} />
+                <UserMessage key={m.id} message={m} onJump={onCite} />
               ) : (
                 <AnswerMessage
                   key={m.id}
                   message={m}
                   last={i === thread.length - 1}
-                  onJump={onJumpToPage}
-                  onRetry={() => context !== null && void retry(paper.id, { system: context.system, ai })}
-                  onNotes={() => addToNotes(m, i)}
+                  thinking={thinking}
+                  onJump={onCite}
+                  onSource={onSource}
+                  onRetry={askAgain}
+                  onNotes={onNotes === undefined ? undefined : () => onNotes(m, questionBefore(i))}
                   onSettings={openSettings}
                 />
               )
@@ -171,14 +239,14 @@ export function ChatPanel({ paper, doc, onJumpToPage, focusToken }: Props): Reac
 
       <div className="shrink-0 px-3 pt-1 pb-3">
         <div className={clsx('rounded-xl bg-surface shadow-sm transition-shadow focus-within:shadow-[0_0_0_1px_var(--accent),0_0_0_4px_color-mix(in_srgb,var(--accent)_14%,transparent)]', !ready && 'opacity-60')}>
-          {quote !== null && <QuoteChip quote={quote} onRemove={() => setQuote(paper.id, null)} onJump={onJumpToPage} />}
+          {quote !== null && <QuoteChip quote={quote} onRemove={() => setQuote(threadKey, null)} onJump={onCite} />}
           <textarea
             ref={input}
-            aria-label="Ask about this paper"
+            aria-label={inputLabel}
             value={draft}
             rows={1}
             disabled={!ready}
-            placeholder={!ready ? 'Connect a model to start asking' : quote !== null ? 'Ask about this passage…' : 'Ask about this paper…'}
+            placeholder={!ready ? 'Connect a model to start asking' : quote !== null ? 'Ask about this passage…' : placeholder}
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -186,7 +254,7 @@ export function ChatPanel({ paper, doc, onJumpToPage, focusToken }: Props): Reac
                 submit()
               } else if (e.key === 'Escape' && busy) {
                 e.preventDefault()
-                stop(paper.id)
+                stop(threadKey)
               }
             }}
             className="block max-h-[180px] w-full resize-none bg-transparent px-3.5 pt-3 pb-1 text-[13px] leading-[1.5] outline-none placeholder:text-fg-subtle"
@@ -197,7 +265,7 @@ export function ChatPanel({ paper, doc, onJumpToPage, focusToken }: Props): Reac
             </span>
             <span className="flex-1" />
             {busy ? (
-              <button type="button" aria-label="Stop answering" title="Stop (Esc)" onClick={() => stop(paper.id)} className="press flex h-7 w-7 items-center justify-center rounded-lg bg-fg text-app transition-transform">
+              <button type="button" aria-label="Stop answering" title="Stop (Esc)" onClick={() => stop(threadKey)} className="press flex h-7 w-7 items-center justify-center rounded-lg bg-fg text-app transition-transform">
                 <Square size={10} fill="currentColor" />
               </button>
             ) : (
@@ -247,14 +315,26 @@ function ContextStatus({ status, context, hasPdf }: { status: 'waiting' | 'readi
   )
 }
 
-function EmptyState({ ready, keysLoaded, hasKey, providerLabel, disabled, onSuggest, onSettings }: { ready: boolean; keysLoaded: boolean; hasKey: boolean; providerLabel: string; disabled: boolean; onSuggest: (q: string) => void; onSettings: () => void }): ReactNode {
+function EmptyState({
+  title,
+  description,
+  suggestions,
+  tip,
+  ready,
+  keysLoaded,
+  hasKey,
+  providerLabel,
+  disabled,
+  onSuggest,
+  onSettings
+}: ChatThreadProps['empty'] & { ready: boolean; keysLoaded: boolean; hasKey: boolean; providerLabel: string; disabled: boolean; onSuggest: (q: string) => void; onSettings: () => void }): ReactNode {
   return (
     <div className="fade-in flex min-h-full flex-col pt-6">
       <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-accent-soft text-accent">
         <Sparkles size={17} />
       </span>
-      <h2 className="mt-3.5 text-[17px] font-semibold tracking-[-0.015em]">Ask about this paper</h2>
-      <p className="mt-1 max-w-[340px] text-[12.5px] leading-[1.5] text-fg-muted">The assistant reads the whole paper with your question. Answers point to the pages they come from, so you can check them.</p>
+      <h2 className="mt-3.5 text-[17px] font-semibold tracking-[-0.015em]">{title}</h2>
+      <p className="mt-1 max-w-[360px] text-[12.5px] leading-[1.5] text-fg-muted">{description}</p>
       {keysLoaded && !ready ? (
         <div className="mt-5 rounded-xl bg-surface p-3.5 shadow-xs">
           <div className="flex items-start gap-3">
@@ -272,15 +352,13 @@ function EmptyState({ ready, keysLoaded, hasKey, providerLabel, disabled, onSugg
         </div>
       ) : (
         <div className="stagger mt-5 flex flex-col gap-1">
-          {SUGGESTIONS.map((s) => (
+          {suggestions.map((s) => (
             <button key={s} type="button" disabled={disabled || !ready} onClick={() => onSuggest(s)} className="group flex h-9 items-center gap-2.5 rounded-lg bg-surface px-3 text-left text-[12.5px] text-fg shadow-xs transition-[box-shadow,transform] hover:shadow-sm disabled:opacity-50">
               <Sparkles size={12} className="shrink-0 text-fg-subtle transition-colors group-hover:text-accent" />
               <span className="truncate">{s}</span>
             </button>
           ))}
-          <p className="mt-3 text-[11.5px] text-fg-subtle">
-            Tip: select text in the paper and choose <span className="font-medium text-fg-muted">Ask AI</span> to ask about that passage. <Kbd>{mod} J</Kbd> jumps here.
-          </p>
+          {tip !== undefined && <p className="mt-3 text-[11.5px] text-fg-subtle">{tip}</p>}
         </div>
       )}
     </div>
@@ -316,7 +394,25 @@ function UserMessage({ message, onJump }: { message: ChatMessage; onJump: (page:
   )
 }
 
-function AnswerMessage({ message, last, onJump, onRetry, onNotes, onSettings }: { message: ChatMessage; last: boolean; onJump: (page: number) => void; onRetry: () => void; onNotes: () => void; onSettings: () => void }): ReactNode {
+function AnswerMessage({
+  message,
+  last,
+  thinking,
+  onJump,
+  onSource,
+  onRetry,
+  onNotes,
+  onSettings
+}: {
+  message: ChatMessage
+  last: boolean
+  thinking: string
+  onJump: (page: number) => void
+  onSource?: (source: Source, page: number | null) => void
+  onRetry: () => void
+  onNotes?: () => void
+  onSettings: () => void
+}): ReactNode {
   const [copied, setCopied] = useState(false)
   const streaming = message.status === 'streaming'
   return (
@@ -328,12 +424,12 @@ function AnswerMessage({ message, last, onJump, onRetry, onNotes, onSettings }: 
             <i />
             <i />
           </span>
-          Reading the paper…
+          {thinking}
         </div>
       ) : (
         message.text !== '' && (
           <div className={clsx('text-[13px] leading-[1.62] text-fg', streaming && 'streaming-caret')}>
-            <ChatMarkdown text={message.text} onCite={onJump} streaming={streaming} />
+            <ChatMarkdown text={message.text} onCite={onJump} streaming={streaming} sources={message.sources} onSource={onSource} />
           </div>
         )
       )}
@@ -368,9 +464,11 @@ function AnswerMessage({ message, last, onJump, onRetry, onNotes, onSettings }: 
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}
           </IconButton>
-          <IconButton label="Add to reading notes" className="h-6 min-w-6" onClick={onNotes}>
-            <NotebookPen size={12} />
-          </IconButton>
+          {onNotes !== undefined && (
+            <IconButton label="Add to reading notes" className="h-6 min-w-6" onClick={onNotes}>
+              <NotebookPen size={12} />
+            </IconButton>
+          )}
           {last && (
             <IconButton label="Ask again" className="h-6 min-w-6" onClick={onRetry}>
               <RotateCcw size={12} />

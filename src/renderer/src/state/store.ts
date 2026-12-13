@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { makeCiteKey, moveBefore, newDraftFileId, newDraftId, newHighlightId, newPaperId, newProjectId, newTagId, type PaperQuery } from '@shared/library'
 import type {
+  Comparison,
   Draft,
   DraftAsset,
   DraftId,
@@ -23,7 +24,7 @@ import { TEMPLATES, type TemplateId } from '@/lib/templates'
 
 export type Route =
   | { kind: 'library'; scope: PaperQuery['scope'] }
-  | { kind: 'reader'; paperId: PaperId; focus: HighlightId | null }
+  | { kind: 'reader'; paperId: PaperId; focus: HighlightId | null; page?: number }
   | { kind: 'draft'; draftId: DraftId }
   | { kind: 'newDraft' }
   | { kind: 'highlights' }
@@ -67,7 +68,8 @@ type Actions = {
   closeDialog: () => void
   notify: (text: string) => void
   updatePaper: (id: PaperId, patch: Partial<Omit<Paper, 'id'>>) => void
-  openPaper: (id: PaperId, focus?: HighlightId | null) => void
+  /** Opens a paper in the reader, scrolled to a highlight or to a page. */
+  openPaper: (id: PaperId, focus?: HighlightId | null, page?: number) => void
   addPapers: (files: ImportedPdf[], projectId: ProjectId | null, tagIds: Paper['tagIds']) => PaperId[]
   trashPaper: (id: PaperId) => void
   restorePaper: (id: PaperId) => void
@@ -89,6 +91,8 @@ type Actions = {
   updateHighlight: (id: HighlightId, patch: Partial<Pick<Highlight, 'color' | 'label' | 'comment' | 'links'>>) => void
   removeHighlight: (id: HighlightId) => void
   addProject: (name: string, color: Swatch) => ProjectId
+  /** Changes a project's comparison table, creating an empty one first if it has none. */
+  updateComparison: (projectId: ProjectId, fn: (table: Comparison) => Comparison) => void
   /** Returns the existing tag with this name (any case), or creates it. */
   addTag: (name: string, color: Swatch) => TagId
   updateSettings: (patch: Partial<Settings>) => void
@@ -212,11 +216,11 @@ export const useStore = create<Store>()((set, get) => {
       mutate((lib) => ({ ...lib, papers: lib.papers.map((p) => (p.id === id ? { ...p, ...patch } : p)) }))
     },
 
-    openPaper(id, focus = null) {
+    openPaper(id, focus = null, page) {
       const paper = get().library?.papers.find((p) => p.id === id)
       if (paper === undefined) return
       get().updatePaper(id, { lastOpenedAt: Date.now(), status: paper.status === 'unread' ? 'reading' : paper.status })
-      get().navigate({ kind: 'reader', paperId: id, focus })
+      get().navigate({ kind: 'reader', paperId: id, focus, ...(page === undefined ? {} : { page }) })
     },
 
     addPapers(files, projectId, tagIds) {
@@ -404,6 +408,14 @@ export const useStore = create<Store>()((set, get) => {
       const id = newProjectId()
       mutate((lib) => ({ ...lib, projects: [...lib.projects, { id, name, color, description: '', icon: 'folder', cover: null, trashedAt: null }] }))
       return id
+    },
+
+    updateComparison(projectId, fn) {
+      mutate((lib) => {
+        const current = lib.comparisons.find((c) => c.projectId === projectId) ?? { projectId, columns: [], cells: {} }
+        const next = fn(current)
+        return { ...lib, comparisons: [...lib.comparisons.filter((c) => c.projectId !== projectId), next] }
+      })
     },
 
     updateSettings(patch) {

@@ -103,6 +103,18 @@ describe('drafts in the trash', () => {
   })
 })
 
+describe('comparison tables', () => {
+  it('libraries saved before comparison tables still load, with none', async () => {
+    const { Library } = await import('./schema')
+    const settings = { theme: 'light', accent: 'blue', readingFont: 'serif', pageTint: 'white', highlightLabels: { yellow: '', green: '', blue: '', pink: '', purple: '' }, storage: { kind: 'local' } }
+    const lib = Library.parse({ version: 1, projects: [], tags: [], papers: [], highlights: [], drafts: [], settings })
+    expect(lib.comparisons).toEqual([])
+    const table = { projectId: 'p1', columns: [{ id: 'c', name: 'Method', prompt: '' }], cells: { a: { c: { text: 'Attention', at: 1 } } } }
+    const withTable = Library.parse({ ...lib, comparisons: [table] })
+    expect(withTable.comparisons[0]?.cells.a?.c).toEqual({ text: 'Attention', pages: [], edited: false, model: '', at: 1 })
+  })
+})
+
 describe('highlight categories', () => {
   it("uses the highlight's own label, falls back to its color's label only when it has none", async () => {
     const { highlightLabel } = await import('./library')

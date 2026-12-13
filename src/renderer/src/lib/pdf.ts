@@ -35,3 +35,18 @@ export function pdfThumbnail(pdfFile: string, width = 220): Promise<string> {
   }
   return pending
 }
+
+/**
+ * Runs `fn` on a PDF: the reader's open copy if there is one, otherwise a copy loaded just for this and
+ * closed afterwards, so reading many papers in the background does not keep them all in memory.
+ */
+export async function withPdf<T>(pdfFile: string, fn: (doc: PDFDocumentProxy) => Promise<T>): Promise<T> {
+  const open = documents.get(pdfFile)
+  if (open !== undefined) return fn(await open)
+  const task = getDocument({ data: await window.abstractApp.readPdf(pdfFile) })
+  try {
+    return await fn(await task.promise)
+  } finally {
+    void task.destroy()
+  }
+}

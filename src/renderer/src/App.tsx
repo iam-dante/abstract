@@ -87,7 +87,7 @@ function Route(): ReactNode {
     case 'library':
       return <LibraryView scope={route.scope} />
     case 'reader':
-      return <ReaderView paperId={route.paperId} focus={route.focus} />
+      return <ReaderView paperId={route.paperId} focus={route.focus} page={route.page ?? null} />
     case 'draft':
       return <DraftView draftId={route.draftId} />
     case 'newDraft':
