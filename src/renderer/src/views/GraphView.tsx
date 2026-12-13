@@ -17,6 +17,8 @@ const ideaNode = (key: string): string => `i:${key}`
 const sourceNode = (id: string): string => `s:${id}`
 
 const pageCache = new Map<string, Promise<string>>()
+/** First-page text already read, so reopening the graph needs no wait. */
+const pageText = new Map<string, string>()
 
 /** The text of a PDF's first two pages, read once per session. */
 function firstPages(pdfFile: string): Promise<string> {
@@ -30,7 +32,12 @@ function firstPages(pdfFile: string): Promise<string> {
         for (const item of content.items) if ('str' in item) text += item.str + (item.hasEOL ? '\n' : ' ')
       }
       return text.slice(0, 12000)
-    })().catch(() => '')
+    })()
+      .catch(() => '')
+      .then((text) => {
+        pageText.set(pdfFile, text)
+        return text
+      })
     pageCache.set(pdfFile, pending)
   }
   return pending
@@ -38,8 +45,8 @@ function firstPages(pdfFile: string): Promise<string> {
 
 function usePageTexts(library: Library): { pages: Map<string, string>; reading: number } {
   const files = useMemo(() => library.papers.filter((p) => p.trashedAt === null && p.pdfFile !== null && p.abstract.trim() === '').map((p) => p.pdfFile!), [library.papers])
-  const [pages, setPages] = useState(() => new Map<string, string>())
-  const [reading, setReading] = useState(files.length)
+  const [pages, setPages] = useState(() => new Map(pageText))
+  const [reading, setReading] = useState(() => files.filter((f) => !pageText.has(f)).length)
   useEffect(() => {
     let live = true
     const queue = files.filter((f) => !pages.has(f))
@@ -63,6 +70,11 @@ function usePageTexts(library: Library): { pages: Map<string, string>; reading: 
   }, [files])
   return { pages, reading }
 }
+
+/** Below this zoom, labels shrink with the graph instead of keeping their size on screen. */
+const LABEL_FLOOR = 0.72
+
+const EMPTY: IdeaGraph = { ideas: [], links: [], sources: [], sourceLinks: [], groups: new Map(), ideaByKey: new Map() }
 
 const prefersReducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -97,8 +109,12 @@ function makeSimulation(graph: IdeaGraph, withSources: boolean, previous: Map<st
 export function GraphView(): ReactNode {
   const library = useLibrary()
   const { pages, reading } = usePageTexts(library)
-  const graph = useMemo(() => buildIdeaGraph(library, pages), [library, pages])
+  // Wait for the first pages, so ideas don't reshuffle under a selection.
+  const ready = reading === 0
+  const graph = useMemo(() => (ready ? buildIdeaGraph(library, pages) : EMPTY), [ready, library, pages])
   const [withSources, setWithSources] = useState(false)
+  const showSourcesRef = useRef(withSources)
+  showSourcesRef.current = withSources
   const [selection, setSelection] = useState<Selection>(null)
   const [trail, setTrail] = useState<string[]>([])
   const [hover, setHover] = useState<string | null>(null)
@@ -110,6 +126,8 @@ export function GraphView(): ReactNode {
 
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 800, h: 600 })
+  const sizeRef = useRef(size)
+  sizeRef.current = size
   const [camera, setCamera] = useState<Camera>({ x: 0, y: 0, k: 1 })
   const cameraRef = useRef(camera)
   cameraRef.current = camera
@@ -142,18 +160,26 @@ export function GraphView(): ReactNode {
     tween.current = requestAnimationFrame(step)
   }, [])
 
+  /** The camera that frames these points, without moving there. */
+  const frame = useCallback((points: Array<{ x: number; y: number; r: number }>, maxZoom: number, pad: number): Camera => {
+    const minX = Math.min(...points.map((n) => n.x - n.r)) - pad
+    const maxX = Math.max(...points.map((n) => n.x + n.r)) + pad
+    const minY = Math.min(...points.map((n) => n.y - n.r)) - pad
+    const maxY = Math.max(...points.map((n) => n.y + n.r)) + pad
+    const { w, h } = sizeRef.current
+    const k = Math.max(0.3, Math.min(maxZoom, w / (maxX - minX), h / (maxY - minY)))
+    return { x: -((minX + maxX) / 2) * k, y: -((minY + maxY) / 2) * k, k }
+  }, [])
+
   const fit = useCallback(
     (ids: string[] | null, maxZoom = 1.35, extra: Array<{ x: number; y: number; r: number }> = [], pad = 70) => {
-      const nodes = [...(ids === null ? sim.nodes : sim.nodes.filter((n) => ids.includes(n.id))), ...extra]
+      // "Everything" means everything on screen: papers only count when they are shown.
+      const visible = (n: SimNode): boolean => showSourcesRef.current || n.id.startsWith('i:')
+      const nodes = [...(ids === null ? sim.nodes.filter(visible) : sim.nodes.filter((n) => ids.includes(n.id))), ...extra]
       if (nodes.length === 0) return
-      const minX = Math.min(...nodes.map((n) => n.x - n.r)) - pad
-      const maxX = Math.max(...nodes.map((n) => n.x + n.r)) + pad
-      const minY = Math.min(...nodes.map((n) => n.y - n.r)) - pad
-      const maxY = Math.max(...nodes.map((n) => n.y + n.r)) + pad
-      const k = Math.max(0.3, Math.min(maxZoom, size.w / (maxX - minX), size.h / (maxY - minY)))
-      moveCamera({ x: -((minX + maxX) / 2) * k, y: -((minY + maxY) / 2) * k, k })
+      moveCamera(frame(nodes, maxZoom, pad))
     },
-    [sim, size, moveCamera]
+    [sim, moveCamera, frame]
   )
 
   // Settle most of the layout before the first paint, then let the rest move on screen.
@@ -179,6 +205,10 @@ export function GraphView(): ReactNode {
   useEffect(() => {
     for (const n of sim.nodes) places.current.set(n.id, { x: n.x, y: n.y })
   })
+  // Until the user moves the view or picks something, keep everything in view as the window changes.
+  useEffect(() => {
+    if (!touched.current) fit(null, 1.5)
+  }, [size, fit])
 
   // What is lit: the selected idea or source and its neighbours, or the hovered one's.
   const focusId = selection === null ? null : selection.kind === 'idea' ? ideaNode(selection.key) : sourceNode(selection.id)
@@ -214,7 +244,7 @@ export function GraphView(): ReactNode {
   const bridged = useMemo(() => (bridge === null ? null : new Set([ideaNode(bridge.idea), ...bridge.sources.map(sourceNode), ...(focusId === null ? [] : [focusId])])), [bridge, focusId])
 
   // A selected idea's papers fan out on both sides of it, easing in from where they were.
-  const [fan, setFan] = useState<{ places: Map<string, FanPlace>; t: number } | null>(null)
+  const [fan, setFan] = useState<{ centre: string; places: Map<string, FanPlace>; t: number } | null>(null)
   const fanTween = useRef<number | null>(null)
   const select = useCallback(
     (next: Selection, opts: { hop?: boolean } = {}) => {
@@ -224,8 +254,10 @@ export function GraphView(): ReactNode {
       if (next === null) {
         setTrail([])
         setFan(null)
+        fit(null, 1.5)
         return
       }
+      touched.current = true
       if (next.kind === 'idea') setTrail((t) => (opts.hop === true ? [...t.filter((k) => k !== next.key), next.key] : [next.key]))
       const id = next.kind === 'idea' ? ideaNode(next.key) : sourceNode(next.id)
       const centre = sim.node(id)
@@ -235,28 +267,41 @@ export function GraphView(): ReactNode {
         fit([...neighbourhood(id)], 1.5)
         return
       }
-      const places = fanAround(centre, idea.sources.map((s) => sourceNode(s.sourceId)))
-      const label = 230
-      fit([id], 1.5, [...places.values()].map((p) => ({ x: p.x + (p.side === 'right' ? label : -label), y: p.y, r: 8 })), 40)
+      // Offsets from the idea, so the fan follows it if it moves.
+      const places = fanAround({ x: 0, y: 0 }, idea.sources.map((s) => sourceNode(s.sourceId)))
+      // Paper titles keep their size on screen, so how wide they are in the graph depends on the
+      // zoom the camera lands on. Two passes settle it.
+      const points = (k: number): Array<{ x: number; y: number; r: number }> => {
+        const label = 245 / Math.max(LABEL_FLOOR, k) + 12
+        return [{ x: centre.x, y: centre.y, r: centre.r }, ...[...places.values()].map((p) => ({ x: centre.x + p.x + (p.side === 'right' ? label : -label), y: centre.y + p.y, r: 8 }))]
+      }
+      moveCamera(frame(points(frame(points(1), 1.5, 30).k), 1.5, 30))
       if (prefersReducedMotion()) {
-        setFan({ places, t: 1 })
+        setFan({ centre: id, places, t: 1 })
         return
       }
       const start = performance.now()
       const step = (now: number): void => {
         const t = Math.min(1, (now - start) / 560)
-        setFan({ places, t: 1 - Math.pow(1 - t, 3) })
+        setFan({ centre: id, places, t: 1 - Math.pow(1 - t, 3) })
         fanTween.current = t < 1 ? requestAnimationFrame(step) : null
       }
       fanTween.current = requestAnimationFrame(step)
     },
-    [fit, neighbourhood, sim, graph]
+    [fit, frame, moveCamera, neighbourhood, sim, graph]
   )
   const at = (n: SimNode): { x: number; y: number } => {
     const f = fan?.places.get(n.id)
-    if (f === undefined || fan === null) return n
-    return { x: n.x + (f.x - n.x) * fan.t, y: n.y + (f.y - n.y) * fan.t }
+    const c = fan === null ? undefined : sim.node(fan.centre)
+    if (f === undefined || fan === null || c === undefined) return n
+    return { x: n.x + (c.x + f.x - n.x) * fan.t, y: n.y + (c.y + f.y - n.y) * fan.t }
   }
+
+  // A rebuilt graph may no longer have the selected idea.
+  useEffect(() => {
+    if (selection?.kind === 'idea' && !graph.ideaByKey.has(selection.key)) select(null)
+    if (selection?.kind === 'source' && !graph.sources.some((x) => x.id === selection.id)) select(null)
+  }, [graph, selection, select])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -295,6 +340,8 @@ export function GraphView(): ReactNode {
       n.fx = p.x
       n.fy = p.y
       sim.reheat(0.25)
+      // With reduced motion there is no animation loop, so move the layout here.
+      if (prefersReducedMotion()) sim.run(6)
       setFrame((f) => f + 1)
     }
   }
@@ -380,7 +427,9 @@ export function GraphView(): ReactNode {
           onWheel={onWheel}
           data-testid="graph-canvas"
         >
-          {graph.ideas.length === 0 ? (
+          {!ready ? (
+            <div className="absolute inset-0 flex items-center justify-center text-[13px] text-fg-subtle">Reading your papers…</div>
+          ) : graph.ideas.length === 0 ? (
             <div className="absolute inset-0 flex items-center justify-center p-10">
               <div className="max-w-sm text-center">
                 <p className="text-[15px] font-medium">No shared ideas yet</p>
@@ -394,7 +443,7 @@ export function GraphView(): ReactNode {
                   <feGaussianBlur stdDeviation="6" />
                 </filter>
               </defs>
-              <g transform={`translate(${size.w / 2 + camera.x},${size.h / 2 + camera.y}) scale(${camera.k})`} style={{ ['--lk' as string]: String(1 / Math.max(1, camera.k)) }}>
+              <g transform={`translate(${size.w / 2 + camera.x},${size.h / 2 + camera.y}) scale(${camera.k})`} style={{ ['--lk' as string]: String(1 / Math.max(LABEL_FLOOR, camera.k)) }}>
                 {/* Idea to source. */}
                 {graph.ideas.flatMap((idea) =>
                     idea.sources.map((s) => {

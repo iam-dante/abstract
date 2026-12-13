@@ -44,6 +44,8 @@ export interface IdeaSource {
   sourceId: string
   /** How often the idea is in this source. */
   count: number
+  /** How many of those are in the user's own highlights, comments and notes. */
+  own: number
   /** Up to four mentions, the user's own words first. */
   mentions: Mention[]
   tagged: boolean
@@ -366,9 +368,10 @@ export function findIdeas(sources: Source[], limit = Math.max(10, Math.min(30, M
         if (!chosen.has(g.key)) continue
         const perSource = found.get(g.key) ?? new Map<string, IdeaSource>()
         found.set(g.key, perSource)
-        const entry = perSource.get(source.id) ?? { sourceId: source.id, count: 0, mentions: [], tagged: false }
+        const entry = perSource.get(source.id) ?? { sourceId: source.id, count: 0, own: 0, mentions: [], tagged: false }
         perSource.set(source.id, entry)
         entry.count++
+        if (t.place.kind === 'highlight' || t.place.kind === 'comment' || t.place.kind === 'note') entry.own++
         entry.mentions.push({ place: t.place, snippet: snippetAt(t.text, g.start, g.end) })
       }
     }
@@ -377,7 +380,7 @@ export function findIdeas(sources: Source[], limit = Math.max(10, Math.min(30, M
     const perSource = found.get(key) ?? new Map<string, IdeaSource>()
     found.set(key, perSource)
     for (const id of ids) {
-      const entry = perSource.get(id) ?? { sourceId: id, count: 0, mentions: [], tagged: false }
+      const entry = perSource.get(id) ?? { sourceId: id, count: 0, own: 0, mentions: [], tagged: false }
       entry.tagged = true
       perSource.set(id, entry)
     }

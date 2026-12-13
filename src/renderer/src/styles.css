@@ -375,6 +375,7 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, .c
 }
 .graph-label.is-selected { font-weight: 640; font-size: calc(14px * var(--lk, 1)); }
 .graph-label-source { font-size: calc(11.5px * var(--lk, 1)); font-weight: 460; fill: var(--fg-muted); }
+.graph-idea:focus { outline: none; }
 .graph-idea:focus-visible .graph-ring { stroke-opacity: 0.9; stroke: var(--accent); stroke-width: 2; }
 .graph-reading-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
