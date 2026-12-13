@@ -351,3 +351,38 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, .c
     .pg-nib { transform: rotate(-9deg); }
   }
 }
+
+/* Knowledge graph */
+.graph-canvas {
+  background-color: var(--app);
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--fg) 9%, transparent) 1px, transparent 0);
+  background-size: 22px 22px;
+  cursor: grab;
+}
+.graph-canvas:active { cursor: grabbing; }
+.graph-node { transition: opacity 260ms var(--ease-smooth); }
+.graph-edge { transition: stroke-opacity 260ms var(--ease-smooth), stroke 260ms var(--ease-smooth); }
+.graph-label {
+  font-size: calc(12.5px * var(--lk, 1));
+  font-weight: 540;
+  letter-spacing: -0.005em;
+  fill: var(--fg);
+  paint-order: stroke;
+  stroke: var(--app);
+  stroke-width: calc(4px * var(--lk, 1));
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.graph-label.is-selected { font-weight: 640; font-size: calc(14px * var(--lk, 1)); }
+.graph-label-source { font-size: calc(11.5px * var(--lk, 1)); font-weight: 460; fill: var(--fg-muted); }
+.graph-idea:focus-visible .graph-ring { stroke-opacity: 0.9; stroke: var(--accent); stroke-width: 2; }
+.graph-reading-dot { width: 6px; height: 6px; border-radius: 999px; background: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .graph-flow { stroke-dasharray: 5 7; animation: graph-flow 1.4s linear infinite; }
+  .graph-halo { animation: graph-breathe 2.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  .graph-reading-dot { animation: graph-breathe 1.2s ease-in-out infinite; }
+  .graph-dot { transition: transform 200ms var(--ease-snappy); transform-box: fill-box; transform-origin: center; }
+  .graph-idea:hover .graph-dot { transform: scale(1.12); }
+}
+@keyframes graph-flow { to { stroke-dashoffset: -24; } }
+@keyframes graph-breathe { 0%, 100% { opacity: 0.25; transform: scale(0.92); } 50% { opacity: 0.5; transform: scale(1.08); } }

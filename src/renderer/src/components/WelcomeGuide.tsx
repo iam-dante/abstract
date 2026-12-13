@@ -63,7 +63,7 @@ const STEPS: Step[] = [
     body: 'Your highlights and links are collected for you.',
     points: [
       <><b>All highlights</b> lists every highlight from every paper.</>,
-      <><b>Knowledge graph</b> draws the links between your papers.</>,
+      <><b>Knowledge graph</b> shows the ideas that run through your papers and writing.</>,
       <>Press <Kbd>⌘K</Kbd> to search papers, highlights and drafts.</>
     ]
   },
