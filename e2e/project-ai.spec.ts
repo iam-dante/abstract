@@ -124,7 +124,7 @@ test('fills a comparison table and saves it with the library', async () => {
   await empty.getByRole('button', { name: 'Create table' }).click()
 
   const table = page.getByTestId('compare')
-  await expect(table.locator('thead th')).toHaveText(['Paper', 'Method', 'Data', 'Main result', 'Limitations'])
+  await expect(table.locator('thead th .compare-th-name')).toHaveText(['Paper', 'Method', 'Data', 'Main result', 'Limitations'])
   const fill = table.getByRole('button', { name: /^Fill \d+ papers$/ })
   const papers = Number((await fill.innerText()).match(/\d+/)?.[0])
   expect(papers).toBeGreaterThan(1)
@@ -196,9 +196,28 @@ test('a column can be removed from its header menu', async () => {
   await table.locator('thead th', { hasText: 'Data' }).hover()
   await table.getByRole('button', { name: 'Data options' }).click()
   await page.getByRole('menuitem', { name: 'Delete column' }).click()
-  await expect(table.locator('thead th')).toHaveText(['Paper', 'Method', 'Main result', 'Limitations'])
+  await expect(table.locator('thead th .compare-th-name')).toHaveText(['Paper', 'Method', 'Main result', 'Limitations'])
   // Every remaining cell is still filled, so there is nothing to fill.
   await expect(table.getByRole('button', { name: /^Fill \d+ papers?$/ })).toHaveCount(0)
+})
+
+test('editing a cell floats over the table and moves nothing', async () => {
+  const scroll = page.getByTestId('compare-scroll')
+  const layout = () =>
+    scroll.evaluate((el) => ({
+      rows: [...el.querySelectorAll('tbody tr')].map((r) => Math.round(r.getBoundingClientRect().height)),
+      page: (el.parentElement?.closest('.overflow-y-auto') as HTMLElement).scrollTop,
+      tableY: el.scrollTop
+    }))
+  const before = await layout()
+  // A raw double-click: Playwright's own dblclick() would scroll the cell into view first.
+  await scroll.getByTestId('compare-cell').nth(1).dispatchEvent('dblclick')
+  const editor = scroll.getByLabel('Edit cell')
+  await expect(editor).toBeFocused()
+  expect(await editor.evaluate((el) => getComputedStyle(el).position)).toBe('absolute')
+  expect(await layout()).toEqual(before)
+  await page.keyboard.press('Escape')
+  await expect(editor).toHaveCount(0)
 })
 
 test('a page chip in the table opens that paper at that page', async () => {

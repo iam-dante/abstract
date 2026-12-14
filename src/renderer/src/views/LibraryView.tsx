@@ -108,7 +108,13 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
   const papers = useMemo(() => queryPapers(library.papers, { scope, filter, search, sort }, liveIds), [library.papers, scope, filter, search, sort, liveIds])
   const project = scope.kind === 'project' ? library.projects.find((p) => p.id === scope.projectId) : undefined
   const [tab, setTabState] = useState<ProjectTab>(() => (project === undefined ? 'papers' : (projectTabs.get(project.id) ?? 'papers')))
-  useEffect(() => setTabState(project === undefined ? 'papers' : (projectTabs.get(project.id) ?? 'papers')), [project?.id])
+  useEffect(() => {
+    const restored = project === undefined ? 'papers' : (projectTabs.get(project.id) ?? 'papers')
+    setTabState(restored)
+    // Coming back to Ask AI or Compare: put the view at the top of the window, as choosing the tab does.
+    if (restored !== 'papers') requestAnimationFrame(() => tabsRef.current?.scrollIntoView({ block: 'start' }))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project?.id])
   const tabsRef = useRef<HTMLDivElement>(null)
   const setTab = (next: ProjectTab): void => {
     if (project !== undefined) projectTabs.set(project.id, next)
@@ -154,7 +160,7 @@ export function LibraryView({ scope }: { scope: PaperQuery['scope'] }): ReactNod
         </div>
       </TopBar>
 
-      <div className="scroll-thin flex-1 overflow-y-auto">
+      <div className="scroll-thin @container flex-1 overflow-y-auto">
         {project !== undefined && project.cover !== null && <ProjectCover project={{ ...project, cover: project.cover }} />}
         <div className={clsx('mx-auto max-w-[1080px] px-12 pb-20', project?.cover != null ? 'pt-0' : 'pt-10')}>
           {project !== undefined ? (
