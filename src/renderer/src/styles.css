@@ -458,15 +458,30 @@ input:focus-visible, textarea:focus-visible, [contenteditable]:focus-visible, .c
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-/* Comparison table on the project page: hairline grid, the paper column stays put when scrolling sideways. */
-.compare-table { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; }
-.compare-table th { height: 36px; padding: 0 12px; text-align: left; font-size: 11.5px; font-weight: 560; color: var(--fg-muted); background: var(--surface); border-bottom: 1px solid var(--line); white-space: nowrap; }
-.compare-table th:not(:first-child) { min-width: 180px; max-width: 300px; }
-.compare-table td { padding: 10px 12px; vertical-align: top; border-bottom: 1px solid var(--line); min-width: 180px; max-width: 300px; }
-.compare-table td:first-child { min-width: 230px; max-width: 230px; }
+/* Comparison table on the project page. It breaks out of the 1080 px page column to the window's width
+   (up to 1600 px, 32 px from the right edge), scrolls in its own box with the header and paper column pinned, and
+   uses only opaque colors so nothing shows through the pinned cells while scrolling. */
+.compare-breakout {
+  /* Left edge stays in line with the page text; the right edge grows to 32 px from the window's edge. */
+  margin-right: min(0px, calc(min(100cqw, 1080px) - 96px - min(50cqw + min(100cqw, 1080px) / 2 - 80px, 1600px)));
+  --paper: clamp(200px, 22cqw, 300px);
+}
+/* Sideways scrolling stays in the table (no back-swipe); up and down passes on to the page at the table's ends. */
+.compare-scroll { position: relative; overflow: auto; max-height: max(360px, calc(100vh - 210px)); overscroll-behavior-x: contain; }
+.compare-table { width: max(100%, calc(var(--paper) + var(--cols) * 240px)); table-layout: fixed; border-collapse: separate; border-spacing: 0; --row: var(--surface); --head: color-mix(in srgb, var(--fg) 2.5%, var(--surface)); }
+.compare-table th { position: sticky; top: 0; z-index: 2; padding: 9px 12px 8px; text-align: left; vertical-align: top; font-size: 11.5px; font-weight: 560; color: var(--fg-muted); background: var(--head); border-bottom: 1px solid var(--line); }
+.compare-th-name { font-size: 12px; font-weight: 600; color: var(--fg); line-height: 18px; }
+.compare-table td { position: relative; padding: 11px 12px 12px; vertical-align: top; background: var(--row); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .compare-table :is(th, td) + :is(th, td) { border-left: 1px solid var(--line); }
 .compare-table tbody tr:last-child td { border-bottom: none; }
-.compare-table tbody tr:hover td { background: color-mix(in srgb, var(--hover) 60%, var(--surface)); }
-.compare-table :is(th, td):first-child { box-shadow: 1px 0 0 var(--line); }
+.compare-table tbody tr:hover { --row: color-mix(in srgb, var(--fg) 3%, var(--surface)); }
+.compare-table :is(th, td):first-child { position: sticky; left: 0; z-index: 1; box-shadow: 1px 0 0 var(--line); }
+.compare-table th:first-child { z-index: 3; }
+.compare-scroll[data-scrolled-x] .compare-table :is(th, td):first-child { box-shadow: 1px 0 0 var(--line), 8px 0 14px -8px rgb(0 0 0 / 0.16); }
+.compare-scroll[data-scrolled-y] .compare-table th { box-shadow: 0 8px 14px -10px rgb(0 0 0 / 0.14); }
+.compare-scroll[data-scrolled-y] .compare-table th:first-child { box-shadow: 1px 0 0 var(--line), 0 8px 14px -10px rgb(0 0 0 / 0.14); }
+.compare-scroll[data-scrolled-x][data-scrolled-y] .compare-table th:first-child { box-shadow: 1px 0 0 var(--line), 8px 0 14px -8px rgb(0 0 0 / 0.16), 0 8px 14px -10px rgb(0 0 0 / 0.14); }
+/* The cell editor floats over its cell (and the rows below while it grows), so editing never moves the table. */
+.compare-editor { position: absolute; z-index: 1; inset: -1px -1px auto -1px; min-height: calc(100% + 2px); max-height: 260px; padding: 10px 11px 11px; resize: none; overflow-y: hidden; scrollbar-width: thin; background: var(--surface); color: var(--fg); font-size: 12.5px; line-height: 1.45; border-radius: 6px; outline: none; box-shadow: 0 0 0 1.5px var(--accent), 0 8px 24px rgb(0 0 0 / 0.12); }
 .page-cite-chip { display: inline-flex; align-items: center; height: 17px; padding: 0 5px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); font-size: 10.5px; font-weight: 520; font-variant-numeric: tabular-nums; transition: filter 120ms; }
 .page-cite-chip:hover { filter: brightness(0.95); }
